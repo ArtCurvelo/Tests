@@ -1,0 +1,49 @@
+# Mestre IA
+
+RPG de navegador em que uma IA é a mestre. Cada partida começa com um mundo novo
+(fantasia, cyberpunk, faroeste espacial, o que a mestre sortear), com NPCs que têm
+personalidade, objetivo e segredo. Você escolhe opções ou escreve o que quer fazer.
+
+## Rodar
+
+Precisa só do Node.js 20 ou mais novo. Não tem dependências para instalar.
+
+```bash
+npm start
+```
+
+Abra http://localhost:3000. Sem configuração nenhuma, o jogo usa o **mestre falso**
+(respostas prontas, grátis, sem internet), que serve para testar tudo.
+
+## Usar uma IA de verdade
+
+Copie `.env.example` para `.env` e escolha:
+
+- `PROVIDER=gemini` + `GEMINI_API_KEY=...` (chave do Google AI Studio; confira os limites da faixa gratuita)
+- `PROVIDER=ollama` + Ollama rodando no seu PC (`ollama pull llama3.1`)
+
+O `.env` não vai para o git.
+
+## Testes
+
+```bash
+npm test
+```
+
+## Como está organizado
+
+| Pasta | O quê |
+|---|---|
+| `src/engine/rules.js` | Dados, testes de atributo, limites. Números são decididos aqui, nunca pela IA. |
+| `src/engine/schema.js` | Valida e corrige o JSON que a IA devolve. |
+| `src/engine/state.js` | Estado da partida e o que o navegador pode ver (sem segredos dos NPCs). |
+| `src/engine/prompts.js` | Instruções da mestre, bíblia do mundo e crônica enviadas a cada turno. |
+| `src/providers/` | A "tomada" de IA: mock, gemini, ollama. |
+| `src/game.js` | Orquestra: pede à IA, refaz o pedido se vier formato errado, aplica. |
+| `src/server.js` | Servidor HTTP sem dependências + API. |
+| `public/` | Tela: HTML, CSS, JS e retratos gerados por código. |
+
+## Status
+
+- Mestre falso: validado (24 testes automáticos + jogo aberto no navegador, sem erros no console).
+- Gemini e Ollama: implementados e testados só com respostas simuladas; ainda não testados com a IA real.

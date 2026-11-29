@@ -1,0 +1,69 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Mestre IA</title>
+  <link rel="stylesheet" href="/style.css">
+</head>
+<body>
+  <main id="title-screen" class="screen">
+    <h1>Mestre IA</h1>
+    <p class="tagline">Cada partida, um mundo que nunca existiu.</p>
+    <button id="btn-new" class="big">Nova história</button>
+    <button id="btn-continue" class="big ghost" hidden>Continuar última</button>
+    <p id="title-status" class="status" role="status"></p>
+  </main>
+
+  <main id="game-screen" class="screen" hidden>
+    <header class="topbar">
+      <div>
+        <strong id="world-title"></strong>
+        <span id="world-genre" class="chip"></span>
+      </div>
+      <div class="topbar-right">
+        <span id="location"></span>
+        <button id="btn-menu" class="ghost small">Menu</button>
+      </div>
+    </header>
+
+    <section class="stage" id="stage">
+      <div class="portrait-slot" id="portrait"></div>
+      <div id="dice" class="dice" hidden></div>
+      <div class="dialogue">
+        <div class="speaker"><span id="speaker"></span> <span id="mood" class="mood"></span></div>
+        <p id="narration" class="narration"></p>
+        <p id="line" class="line"></p>
+        <div id="options" class="options"></div>
+        <form id="free-form" class="free">
+          <input id="free-text" maxlength="200" placeholder="Ou escreva o que você faz…" autocomplete="off">
+          <button type="submit" class="small">Fazer</button>
+        </form>
+        <p id="game-status" class="status" role="status"></p>
+      </div>
+    </section>
+
+    <aside class="sidebar">
+      <section>
+        <h2 id="player-name"></h2>
+        <p id="player-concept" class="muted"></p>
+        <div class="hp"><div id="hp-bar"></div><span id="hp-text"></span></div>
+        <p>Ouro: <strong id="gold"></strong></p>
+        <ul id="attributes" class="attrs"></ul>
+        <h3>Itens</h3>
+        <ul id="items" class="items"></ul>
+      </section>
+      <section>
+        <h3>Pessoas que você conheceu</h3>
+        <ul id="npcs" class="npcs"></ul>
+      </section>
+      <section>
+        <h3>Crônica</h3>
+        <ol id="chronicle" class="chronicle"></ol>
+      </section>
+    </aside>
+  </main>
+
+  <script type="module" src="/app.js"></script>
+</body>
+</html>
