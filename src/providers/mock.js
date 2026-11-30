@@ -117,7 +117,16 @@ export function createMockProvider({ seed = 42 } = {}) {
     } else if (action) {
       narration = `Você decide: "${action.text}". ${narration}`;
     }
-    if (rng() < 0.2) effects.add_items.push(pick(rng, ['chave enferrujada', 'mapa rasgado', 'chip sem rótulo', 'moeda estrangeira']));
+    if (rng() < 0.35) {
+      effects.add_items.push(pick(rng, [
+        { name: 'chave enferrujada', description: 'Abre alguma porta que ninguém quer abrir.' },
+        { name: 'mapa rasgado', description: 'Falta justamente o pedaço onde está o X.' },
+        { name: 'chip sem rótulo', description: 'Quente ao toque. Ainda grava alguma coisa.' },
+        { name: 'moeda estrangeira', description: 'De um país que não existe mais.' },
+        { name: 'poção turva', description: 'Cheira a hortelã e a arrependimento.' },
+        { name: 'faca de osso', description: 'Pequena, leve e mais afiada do que parece.' },
+      ]));
+    }
     return {
       narration,
       speaker: npc.name,

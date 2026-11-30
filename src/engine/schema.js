@@ -119,7 +119,13 @@ export function normalizeTurn(raw) {
   if (!gameOver && options.length < 2) throw new SchemaError('turno precisa de pelo menos 2 opções');
 
   const e = raw.effects ?? {};
-  const items = (v) => list(v).map((i) => str(i, 50)).filter(Boolean).slice(0, EFFECT_LIMITS.maxItemsPerTurn);
+  const names = (v) => list(v).map((i) => str(typeof i === 'string' ? i : i?.name, 50)).filter(Boolean).slice(0, EFFECT_LIMITS.maxItemsPerTurn);
+  // Itens ganhos podem vir como texto simples ou com descrição.
+  const items = (v) => list(v)
+    .map((i) => (typeof i === 'string' ? { name: i } : i))
+    .map((i) => ({ name: str(i?.name, 50), description: str(i?.description, 160) }))
+    .filter((i) => i.name)
+    .slice(0, EFFECT_LIMITS.maxItemsPerTurn);
 
   return {
     narration,
@@ -132,7 +138,7 @@ export function normalizeTurn(raw) {
       hp: clamp(int(e.hp, 0), ...EFFECT_LIMITS.hp),
       gold: clamp(int(e.gold, 0), ...EFFECT_LIMITS.gold),
       add_items: items(e.add_items),
-      remove_items: items(e.remove_items),
+      remove_items: names(e.remove_items),
     },
     location: str(raw.location, 80),
     memory: str(raw.memory, 240),

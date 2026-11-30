@@ -45,6 +45,11 @@ test('fluxo HTTP: criar personagem, escolher classe, jogar, recarregar do disco'
 
   const loaded = await (await fetch(`${base}/api/games/${game.id}`)).json();
   assert.equal(loaded.turn, 2);
+
+  const journal = await (await fetch(`${base}/api/games/${game.id}/journal`)).json();
+  assert.equal(journal.entries.length, 2);
+  assert.equal(journal.entries[1].action.text, game.current.options[0].text);
+  assert.equal((await post(`/api/games/${game.id}/journal`, {})).status, 405);
 });
 
 test('erros: partida inexistente, opção inválida, id malicioso', async () => {

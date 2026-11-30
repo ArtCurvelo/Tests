@@ -30,7 +30,7 @@ export const TURN_SCHEMA = `{
   "line": "fala do NPC em primeira pessoa (vazio se speaker for Narrador)",
   "options": [{"text": "o que o jogador pode fazer", "check": null}, {"text": "ação arriscada", "check": {"attribute": "agilidade", "dc": 12}}],
   "new_npcs": [],
-  "effects": {"hp": 0, "gold": 0, "add_items": [], "remove_items": []},
+  "effects": {"hp": 0, "gold": 0, "add_items": [{"name": "item ganho", "description": "1 frase: como é e para que serve"}], "remove_items": ["nome exato de item perdido ou usado"]},
   "location": "lugar atual",
   "memory": "1 frase resumindo o que aconteceu neste turno, para a crônica",
   "game_over": false
@@ -108,7 +108,7 @@ Facções: ${w.factions.map((f) => `${f.name} (quer ${f.desire})`).join('; ') ||
 NPCs:
 ${npcs}
 
-JOGADOR: ${who}. Aparência: ${p.look || 'comum'}. Vida ${p.hp}/${p.hp_max}, ouro ${p.gold}, itens: ${p.items.join(', ') || 'nenhum'}.
+JOGADOR: ${who}. Aparência: ${p.look || 'comum'}. Vida ${p.hp}/${p.hp_max}, ouro ${p.gold}, itens: ${p.items.map((i) => i.name).join(', ') || 'nenhum'}.
 Lugar atual: ${state.location}. Turno ${state.turn}.
 
 CRÔNICA:

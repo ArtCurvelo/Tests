@@ -1,6 +1,7 @@
 // Salva partidas como JSON em data/saves.
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import path from 'node:path';
+import { migrateState } from './engine/state.js';
 
 const ID_RE = /^[0-9a-f-]{36}$/;
 
@@ -16,7 +17,7 @@ export function createStore(dir) {
     },
     async load(id) {
       try {
-        return JSON.parse(await readFile(file(id), 'utf8'));
+        return migrateState(JSON.parse(await readFile(file(id), 'utf8')));
       } catch (err) {
         if (err.code === 'ENOENT' || err.message === 'id inválido') return null;
         throw err;

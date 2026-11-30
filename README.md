@@ -10,6 +10,21 @@ Como começa uma partida:
 3. Você escolhe uma classe, ou inventa a sua (a mestre ajusta, o código mantém justo).
 4. A história começa.
 
+## No jogo
+
+- Barra de cima: seu retrato, vida, ouro e o lugar onde você está.
+- Menu em forma de livro (`Esc`): **Diário** (tudo o que aconteceu, com busca), **Inventário**,
+  **Personagem**, **Pessoas** (quem você conheceu e a última coisa que disseram), **Mundo** e **Sistema**.
+- Atalhos: `J` diário, `I` inventário, `C` personagem, `P` pessoas, `M` mundo, `1`–`4` escolhem opções.
+
+## Atualizar no seu PC
+
+```bash
+git pull
+```
+
+Depois pare o servidor (`Ctrl + C`) e rode `npm start` de novo.
+
 ## Rodar
 
 Precisa só do Node.js 20 ou mais novo. Não tem dependências para instalar.
@@ -52,5 +67,5 @@ npm test
 
 ## Status
 
-- Mestre falso: validado (31 testes automáticos + jogo aberto no navegador, sem erros no console).
+- Mestre falso: validado (34 testes automáticos + jogo aberto no navegador, sem erros no console).
 - Gemini e Ollama: implementados e testados só com respostas simuladas; ainda não testados com a IA real.

@@ -6,7 +6,7 @@ import { fileURLToPath } from 'node:url';
 import { GameMaster, InputError } from './game.js';
 import { createStore } from './store.js';
 import { createProvider } from './providers/index.js';
-import { publicView } from './engine/state.js';
+import { publicView, journalView } from './engine/state.js';
 
 const ROOT = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
 const PUBLIC = path.join(ROOT, 'public');
@@ -58,12 +58,13 @@ export function createServer({ gm, store, log = console.log }) {
         log(`nova partida ${state.id}: "${state.world.title}" (${state.world.genre})`);
         return send(res, 201, publicView(state));
       }
-      const m = pathname.match(/^\/api\/games\/([^/]+)(?:\/(act|class))?$/);
+      const m = pathname.match(/^\/api\/games\/([^/]+)(?:\/(act|class|journal))?$/);
       if (m) {
         const state = await store.load(m[1]);
         if (!state) return send(res, 404, { error: 'partida não encontrada' });
         if (!m[2] && req.method === 'GET') return send(res, 200, publicView(state));
-        if (m[2] && req.method === 'POST') {
+        if (m[2] === 'journal' && req.method === 'GET') return send(res, 200, journalView(state));
+        if ((m[2] === 'act' || m[2] === 'class') && req.method === 'POST') {
           const action = m[2];
           if (busy.has(state.id)) return send(res, 409, { error: 'a mestre ainda está pensando' });
           busy.add(state.id);

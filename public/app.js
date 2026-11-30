@@ -4,11 +4,23 @@ import { AVATARS } from './avatars.js';
 const $ = (id) => document.getElementById(id);
 const LABELS = { forca: 'Força', agilidade: 'Agilidade', mente: 'Mente', carisma: 'Carisma' };
 const LAST_KEY = 'mestre-ia:last-game';
+const SCREENS = ['title-screen', 'create-screen', 'class-screen', 'game-screen'];
+const TABS = {
+  journal: 'Diário',
+  inventory: 'Inventário',
+  character: 'Personagem',
+  people: 'Pessoas',
+  world: 'Mundo',
+  system: 'Sistema',
+};
 
 let game = null;
 let busy = false;
 let chosenAvatar = null;
-const SCREENS = ['title-screen', 'create-screen', 'class-screen', 'game-screen'];
+let menuTab = null;
+let journalCache = null; // { turn, entries }
+
+// ---------- utilidades ----------
 
 async function api(method, url, body) {
   const res = await fetch(url, {
@@ -21,10 +33,28 @@ async function api(method, url, body) {
   return data;
 }
 
+// Cria elemento com texto seguro (nunca innerHTML com texto da IA).
+function el(tag, cls, text) {
+  const e = document.createElement(tag);
+  if (cls) e.className = cls;
+  if (text != null) e.textContent = text;
+  return e;
+}
+
+function svgEl(svg, cls) {
+  const e = el('div', cls);
+  e.innerHTML = svg; // SVG gerado pelo nosso código, nomes escapados
+  return e;
+}
+
+function signed(v) {
+  return `${v >= 0 ? '+' : '−'}${Math.abs(v)}`;
+}
+
 function setBusy(on, message = '') {
   busy = on;
   document.body.classList.toggle('busy', on);
-  for (const b of document.querySelectorAll('button, input')) b.disabled = on;
+  for (const b of document.querySelectorAll('.screen:not([hidden]) button, .screen:not([hidden]) input')) b.disabled = on;
   for (const id of ['game-status', 'title-status', 'create-status', 'class-status']) $(id).textContent = message;
 }
 
@@ -32,24 +62,74 @@ function showScreen(id) {
   for (const s of SCREENS) $(s).hidden = s !== id;
 }
 
-// Tela de criação: caricaturas + nome
+function genreClass(genre = '') {
+  if (/cyber|neon|tecno/i.test(genre)) return 'cyber';
+  if (/espacial|estrela|planeta|nave/i.test(genre)) return 'space';
+  if (/horror|terror|sombri|amaldi/i.test(genre)) return 'dark';
+  return 'fantasy';
+}
+
+const ITEM_ICONS = [
+  [/espada|lâmina|faca|adaga|punhal/i, '🗡️'],
+  [/chave/i, '🗝️'],
+  [/mapa/i, '🗺️'],
+  [/chip|disco|dado|drive|cartão/i, '💾'],
+  [/moeda|ouro|joia|gema|anel/i, '🪙'],
+  [/poção|frasco|elixir|remédio|veneno/i, '🧪'],
+  [/livro|diário|carta|bilhete|papel|pergaminho/i, '📜'],
+  [/arma|pistola|revólver|rifle/i, '🔫'],
+  [/comida|pão|fruta|carne|sopa/i, '🍞'],
+  [/lanterna|vela|tocha|lâmpada/i, '🕯️'],
+  [/amuleto|colar|talismã|relíquia/i, '🧿'],
+  [/ferramenta|chave inglesa|martelo|fita/i, '🔧'],
+];
+function itemIcon(name) {
+  return ITEM_ICONS.find(([re]) => re.test(name))?.[1] ?? '📦';
+}
+
+// ---------- título ----------
+
+function showTitle() {
+  closeMenu();
+  showScreen('title-screen');
+  document.body.dataset.genre = 'fantasy';
+  $('btn-continue').hidden = !localStorage.getItem(LAST_KEY);
+}
+
+async function continueGame() {
+  const id = localStorage.getItem(LAST_KEY);
+  if (!id) return;
+  setBusy(true, 'Carregando…');
+  try {
+    game = await api('GET', `/api/games/${id}`);
+    journalCache = null;
+    setBusy(false);
+    route();
+  } catch (err) {
+    setBusy(false);
+    localStorage.removeItem(LAST_KEY);
+    $('btn-continue').hidden = true;
+    $('title-status').textContent = `Não deu: ${err.message}`;
+  }
+}
+
+// ---------- criação de personagem ----------
+
 function showCreate() {
+  closeMenu();
   showScreen('create-screen');
+  document.body.dataset.genre = 'fantasy';
   const grid = $('avatar-grid');
   grid.replaceChildren(
     ...AVATARS.map((a) => {
-      const b = document.createElement('button');
+      const b = el('button', 'avatar-option');
       b.type = 'button';
-      b.className = 'avatar-option';
       b.setAttribute('role', 'radio');
       b.setAttribute('aria-checked', String(a.id === chosenAvatar));
-      b.innerHTML = avatarSvg(a.id);
-      const label = document.createElement('span');
-      label.textContent = a.label;
-      b.append(label);
+      b.append(svgEl(avatarSvg(a.id)), el('span', null, a.label));
       b.addEventListener('click', () => {
         chosenAvatar = a.id;
-        for (const el of grid.children) el.setAttribute('aria-checked', 'false');
+        for (const c of grid.children) c.setAttribute('aria-checked', 'false');
         b.setAttribute('aria-checked', 'true');
         $('hero-name').focus();
       });
@@ -67,6 +147,7 @@ async function createWorld(e) {
   try {
     game = await api('POST', '/api/games', { name, avatar: chosenAvatar });
     localStorage.setItem(LAST_KEY, game.id);
+    journalCache = null;
     setBusy(false);
     route();
   } catch (err) {
@@ -75,7 +156,8 @@ async function createWorld(e) {
   }
 }
 
-// Tela de classe: o mundo já existe, falta decidir quem você é nele
+// ---------- escolha de classe ----------
+
 function showClasses() {
   showScreen('class-screen');
   document.body.dataset.genre = genreClass(game.genre);
@@ -85,19 +167,8 @@ function showClasses() {
   $('intro-hero').textContent = game.player.name;
   $('class-grid').replaceChildren(
     ...game.classes.map((c, i) => {
-      const b = document.createElement('button');
-      b.className = 'class-card';
-      const h = document.createElement('strong');
-      h.textContent = c.name;
-      const d = document.createElement('p');
-      d.textContent = c.description;
-      const stats = document.createElement('p');
-      stats.className = 'stats';
-      stats.textContent = [
-        ...Object.entries(c.attributes).map(([k, v]) => `${LABELS[k]} ${v >= 0 ? '+' : ''}${v}`),
-        `Vida ${c.hp_max}`,
-      ].join(' · ');
-      b.append(h, d, stats);
+      const b = el('button', 'class-card');
+      b.append(el('strong', null, c.name), el('p', null, c.description), attributeBars(c.attributes, c.hp_max));
       b.addEventListener('click', () => pickClass({ choice: i }));
       return b;
     }),
@@ -116,59 +187,50 @@ async function pickClass(input) {
   }
 }
 
-// Mostra a tela certa para a fase da partida
 function route() {
   if (game.phase === 'class') showClasses();
   else showGame();
 }
 
-async function continueGame() {
-  const id = localStorage.getItem(LAST_KEY);
-  if (!id) return;
-  setBusy(true, 'Carregando…');
-  try {
-    game = await api('GET', `/api/games/${id}`);
-    setBusy(false);
-    route();
-  } catch (err) {
-    localStorage.removeItem(LAST_KEY);
-    $('btn-continue').hidden = true;
-    $('title-status').textContent = `Não deu: ${err.message}`;
-  } finally {
-    setBusy(false);
-  }
+// ---------- jogo ----------
+
+function showGame() {
+  showScreen('game-screen');
+  render(null);
 }
 
 async function act(input) {
   if (busy || !game || game.over) return;
+  const before = game;
   setBusy(true, 'A mestre está pensando…');
   try {
     game = await api('POST', `/api/games/${game.id}/act`, input);
-    render();
-  } catch (err) {
-    $('game-status').textContent = `Não deu: ${err.message}`;
-  } finally {
     setBusy(false);
+    render(before);
+  } catch (err) {
+    setBusy(false);
+    $('game-status').textContent = `Não deu: ${err.message}`;
   }
 }
 
-function showGame() {
-  showScreen('game-screen');
-  render();
-}
-
-function showTitle() {
-  showScreen('title-screen');
-  $('btn-continue').hidden = !localStorage.getItem(LAST_KEY);
-}
-
-function render() {
+function render(before) {
   const g = game;
   const c = g.current;
+  const p = g.player;
   document.body.dataset.genre = genreClass(g.genre);
+
+  // HUD
+  $('hud-avatar').innerHTML = avatarSvg(p.avatar, { mood: p.hp <= p.hp_max / 3 ? 'assustado' : 'alegre' });
+  $('hud-name').textContent = p.name;
+  $('hud-class').textContent = p.className ?? '';
+  $('hp-bar').style.width = `${(p.hp / p.hp_max) * 100}%`;
+  $('hp-bar').classList.toggle('low', p.hp <= p.hp_max / 3);
+  $('hp-text').textContent = `${p.hp}/${p.hp_max}`;
+  $('gold').textContent = p.gold;
   $('world-title').textContent = g.title;
   $('world-genre').textContent = g.genre;
   $('location').textContent = g.location;
+  document.querySelector('.hud-buttons [data-tab="inventory"] span').textContent = `Itens (${p.items.length})`;
 
   // Retrato sobe a cada fala nova
   const slot = $('portrait');
@@ -178,105 +240,307 @@ function render() {
   slot.classList.add('enter');
 
   $('speaker').textContent = c.speaker;
-  $('mood').textContent = c.speaker === 'Narrador' ? '' : `(${c.mood})`;
+  $('mood').textContent = c.speaker === 'Narrador' ? '' : c.mood;
+  $('mood').hidden = c.speaker === 'Narrador';
+  const did = c.lastAction;
+  $('you-did').hidden = !did;
+  if (did) $('you-did').textContent = `Você: ${did.text}`;
   typewrite($('narration'), c.narration);
   $('line').textContent = c.line ? `“${c.line}”` : '';
 
-  renderDice(c.lastAction?.check);
+  renderDice(did?.check);
+  renderOptions();
+  if (before) announceChanges(before, g);
+}
 
+function renderOptions() {
+  const g = game;
   const opts = $('options');
   opts.replaceChildren();
   if (g.over) {
-    const p = document.createElement('p');
-    p.className = 'ending';
-    p.textContent = g.ending === 'derrota' ? 'Sua história termina aqui.' : 'Fim desta história.';
-    const b = document.createElement('button');
-    b.textContent = 'Nova história';
-    b.addEventListener('click', showCreate);
-    opts.append(p, b);
+    opts.append(el('p', 'ending', g.ending === 'derrota' ? 'Sua história termina aqui.' : 'Fim desta história.'));
+    const j = el('button', null, 'Reler o diário');
+    j.addEventListener('click', () => openMenu('journal'));
+    const n = el('button', 'primary', 'Nova história');
+    n.addEventListener('click', showCreate);
+    opts.append(j, n);
   } else {
-    c.options.forEach((o, i) => {
-      const b = document.createElement('button');
-      b.textContent = o.text;
-      if (o.check) {
-        const tag = document.createElement('span');
-        tag.className = 'check';
-        tag.textContent = `${LABELS[o.check.attribute]} · CD ${o.check.dc}`;
-        b.append(tag);
-      }
+    g.current.options.forEach((o, i) => {
+      const b = el('button', 'option');
+      b.append(el('span', 'key', String(i + 1)), el('span', 'text', o.text));
+      if (o.check) b.append(el('span', 'check-tag', `${LABELS[o.check.attribute]} · CD ${o.check.dc}`));
       b.addEventListener('click', () => act({ choice: i }));
       opts.append(b);
     });
   }
   $('free-form').hidden = g.over;
-
-  const p = g.player;
-  $('player-name').textContent = p.name;
-  $('player-avatar').innerHTML = avatarSvg(p.avatar, { mood: p.hp <= p.hp_max / 3 ? 'assustado' : 'alegre' });
-  $('player-concept').textContent = p.concept ?? '';
-  $('hp-bar').style.width = `${(p.hp / p.hp_max) * 100}%`;
-  $('hp-text').textContent = `Vida ${p.hp}/${p.hp_max}`;
-  $('gold').textContent = p.gold;
-  $('attributes').replaceChildren(
-    ...Object.entries(p.attributes).map(([k, v]) => li(`${LABELS[k]} ${v >= 0 ? '+' : ''}${v}`)),
-  );
-  $('items').replaceChildren(...(p.items.length ? p.items.map((i) => li(i)) : [li('nada', 'muted')]));
-  $('npcs').replaceChildren(
-    ...g.npcs.map((n) => {
-      const el = li('');
-      el.innerHTML = portraitSvg(n.name, { genre: g.genre });
-      const text = document.createElement('div');
-      const strong = document.createElement('strong');
-      strong.textContent = n.name;
-      text.append(strong, document.createTextNode(` — ${n.role}`));
-      el.append(text);
-      return el;
-    }),
-  );
-  $('chronicle').replaceChildren(...g.chronicle.map((t) => li(t)));
 }
 
 function renderDice(check) {
-  const el = $('dice');
+  const d = $('dice');
   if (!check) {
-    el.hidden = true;
+    d.hidden = true;
     return;
   }
-  el.hidden = false;
-  el.className = `dice ${check.success ? 'ok' : 'fail'}`;
-  el.textContent = `🎲 ${check.label}: ${check.roll} ${check.bonus >= 0 ? '+' : '−'} ${Math.abs(check.bonus)} = ${check.total} vs ${check.dc} — ${check.success ? 'SUCESSO' : 'FALHA'}`;
+  d.hidden = false;
+  d.className = `dice ${check.success ? 'ok' : 'fail'}`;
+  d.replaceChildren(
+    el('span', 'die', String(check.roll)),
+    el('span', null, `${check.label} ${signed(check.bonus)} = ${check.total} vs CD ${check.dc}`),
+    el('strong', null, check.success ? 'SUCESSO' : 'FALHA'),
+  );
+}
+
+// Avisos rápidos: vida, ouro, itens ganhos ou perdidos.
+function announceChanges(a, b) {
+  const msgs = [];
+  const dHp = b.player.hp - a.player.hp;
+  const dGold = b.player.gold - a.player.gold;
+  if (dHp) msgs.push([`${signed(dHp)} vida`, dHp > 0 ? 'good' : 'bad']);
+  if (dGold) msgs.push([`${signed(dGold)} ouro`, dGold > 0 ? 'good' : 'bad']);
+  const had = new Set(a.player.items.map((i) => i.name));
+  const has = new Set(b.player.items.map((i) => i.name));
+  for (const i of b.player.items) if (!had.has(i.name)) msgs.push([`${itemIcon(i.name)} ${i.name}`, 'good']);
+  for (const n of had) if (!has.has(n)) msgs.push([`perdeu: ${n}`, 'bad']);
+  const newPeople = b.npcs.filter((n) => !a.npcs.some((m) => m.name === n.name));
+  for (const n of newPeople) msgs.push([`conheceu ${n.name}`, 'info']);
+  $('toasts').replaceChildren(); // avisos do turno anterior saem
+  msgs.slice(0, 5).forEach(([text, kind], i) => setTimeout(() => toast(text, kind), i * 250));
+}
+
+function toast(text, kind) {
+  const t = el('div', `toast ${kind}`, text);
+  $('toasts').append(t);
+  setTimeout(() => t.classList.add('out'), 2600);
+  setTimeout(() => t.remove(), 3200);
 }
 
 let typeTimer = null;
-function typewrite(el, text) {
+function typewrite(node, text) {
   clearInterval(typeTimer);
-  el.textContent = '';
+  node.textContent = '';
   let i = 0;
   typeTimer = setInterval(() => {
-    el.textContent = text.slice(0, ++i);
+    node.textContent = text.slice(0, ++i);
     if (i >= text.length) clearInterval(typeTimer);
   }, 14);
-  el.onclick = () => {
+  node.onclick = () => {
     clearInterval(typeTimer);
-    el.textContent = text;
+    node.textContent = text;
   };
 }
 
-function li(text, cls) {
-  const el = document.createElement('li');
-  el.textContent = text;
-  if (cls) el.className = cls;
-  return el;
+// ---------- menu ----------
+
+function openMenu(tab) {
+  if (!game || game.phase !== 'playing' || $('game-screen').hidden) return;
+  menuTab = tab;
+  $('menu').hidden = false;
+  for (const b of document.querySelectorAll('.book-tabs button')) b.setAttribute('aria-selected', String(b.dataset.tab === tab));
+  $('menu-title').textContent = TABS[tab];
+  const body = $('menu-body');
+  body.replaceChildren();
+  body.scrollTop = 0;
+  ({ journal: pageJournal, inventory: pageInventory, character: pageCharacter, people: pagePeople, world: pageWorld, system: pageSystem })[tab](body);
 }
 
-function genreClass(genre) {
-  if (/cyber|neon|tecno/i.test(genre)) return 'cyber';
-  if (/espacial|estrela|planeta|nave/i.test(genre)) return 'space';
-  if (/horror|terror|sombri|amaldi/i.test(genre)) return 'dark';
-  return 'fantasy';
+function closeMenu() {
+  $('menu').hidden = true;
+  menuTab = null;
 }
+
+async function pageJournal(body) {
+  if (!journalCache || journalCache.turn !== game.turn) {
+    body.append(el('p', 'muted', 'Abrindo o diário…'));
+    try {
+      const data = await api('GET', `/api/games/${game.id}/journal`);
+      journalCache = { turn: game.turn, entries: data.entries };
+    } catch (err) {
+      body.replaceChildren(el('p', 'muted', `Não deu: ${err.message}`));
+      return;
+    }
+    if (menuTab !== 'journal') return;
+    body.replaceChildren();
+  }
+  const entries = journalCache.entries;
+  if (!entries.length) return body.append(el('p', 'muted', 'Nada aconteceu ainda.'));
+
+  const search = el('input', 'journal-search');
+  search.placeholder = 'Buscar no diário (nome, lugar, item…)';
+  const list = el('ol', 'journal');
+  const draw = () => {
+    const q = search.value.trim().toLowerCase();
+    list.replaceChildren(
+      ...entries
+        .filter((e) => !q || JSON.stringify(e).toLowerCase().includes(q))
+        .reverse()
+        .map(journalEntry),
+    );
+    if (!list.children.length) list.append(el('li', 'muted', 'Nada encontrado.'));
+  };
+  search.addEventListener('input', draw);
+  body.append(search, list);
+  draw();
+}
+
+function journalEntry(e) {
+  const li = el('li', 'entry');
+  const head = el('div', 'entry-head');
+  head.append(el('span', 'turn', `Turno ${e.turn}`), el('span', 'place', e.location));
+  li.append(head);
+  if (e.action) {
+    const a = el('p', 'entry-action', `Você: ${e.action.text}`);
+    if (e.action.check) {
+      const c = e.action.check;
+      a.append(el('span', `roll ${c.success ? 'ok' : 'fail'}`, `🎲 ${c.label} ${c.total} vs ${c.dc} · ${c.success ? 'sucesso' : 'falha'}`));
+    }
+    li.append(a);
+  }
+  if (e.narration) li.append(el('p', 'entry-narration', e.narration));
+  if (e.line) {
+    const q = el('div', 'entry-line');
+    q.append(svgEl(portraitSvg(e.speaker, { mood: e.mood, genre: game.genre }), 'entry-face'));
+    const t = el('p');
+    t.append(el('strong', null, `${e.speaker}: `), document.createTextNode(`“${e.line}”`));
+    q.append(t);
+    li.append(q);
+  }
+  const ch = e.changes ?? {};
+  const badges = [];
+  if (ch.hp) badges.push([`${signed(ch.hp)} vida`, ch.hp > 0 ? 'good' : 'bad']);
+  if (ch.gold) badges.push([`${signed(ch.gold)} ouro`, ch.gold > 0 ? 'good' : 'bad']);
+  for (const n of ch.gained ?? []) badges.push([`+ ${n}`, 'good']);
+  for (const n of ch.lost ?? []) badges.push([`− ${n}`, 'bad']);
+  if (badges.length) {
+    const row = el('div', 'badges');
+    for (const [t, k] of badges) row.append(el('span', `badge ${k}`, t));
+    li.append(row);
+  }
+  return li;
+}
+
+function pageInventory(body) {
+  const p = game.player;
+  const top = el('div', 'purse');
+  top.append(el('span', 'coin', '◉'), el('strong', null, `${p.gold} de ouro`), el('span', 'muted', `${p.items.length}/12 espaços`));
+  const detail = el('div', 'item-detail');
+  detail.append(el('p', 'muted', p.items.length ? 'Toque num item para ver os detalhes.' : 'Sua mochila está vazia. Por enquanto.'));
+  const grid = el('div', 'slots');
+  for (let i = 0; i < 12; i++) {
+    const item = p.items[i];
+    const slot = el('button', `slot${item ? '' : ' empty'}`);
+    slot.disabled = !item;
+    if (item) {
+      slot.append(el('span', 'slot-icon', itemIcon(item.name)), el('span', 'slot-name', item.name));
+      slot.addEventListener('click', () => {
+        for (const s of grid.children) s.classList.remove('selected');
+        slot.classList.add('selected');
+        detail.replaceChildren(
+          el('span', 'detail-icon', itemIcon(item.name)),
+          el('h3', null, item.name),
+          el('p', null, item.description || 'Ninguém te explicou para que serve.'),
+          el('p', 'muted', item.turn ? `Conseguido no turno ${item.turn}.` : ''),
+        );
+      });
+    }
+    grid.append(slot);
+  }
+  body.append(top, grid, detail);
+}
+
+function attributeBars(attrs, hp) {
+  const wrap = el('div', 'attr-bars');
+  for (const [k, v] of Object.entries(attrs)) {
+    const row = el('div', 'attr');
+    const pips = el('span', 'pips');
+    pips.append(el('i', v < 0 ? 'neg on' : 'neg'));
+    for (let i = 1; i <= 3; i++) pips.append(el('i', v >= i ? 'on' : ''));
+    row.append(el('span', 'attr-name', LABELS[k]), pips, el('span', 'attr-val', signed(v)));
+    wrap.append(row);
+  }
+  if (hp != null) {
+    const row = el('div', 'attr');
+    row.append(el('span', 'attr-name', 'Vida'), el('span', 'pips'), el('span', 'attr-val', String(hp)));
+    wrap.append(row);
+  }
+  return wrap;
+}
+
+function pageCharacter(body) {
+  const p = game.player;
+  const sheet = el('div', 'sheet');
+  sheet.append(svgEl(avatarSvg(p.avatar, { mood: p.hp <= p.hp_max / 3 ? 'assustado' : 'alegre' }), 'sheet-face'));
+  const info = el('div', 'sheet-info');
+  info.append(el('h3', null, p.name), el('p', 'sheet-class', p.className ?? ''), el('p', null, p.concept ?? ''));
+  const hp = el('div', 'hp big');
+  const bar = el('div', p.hp <= p.hp_max / 3 ? 'low' : '');
+  bar.style.width = `${(p.hp / p.hp_max) * 100}%`;
+  hp.append(bar, el('span', null, `Vida ${p.hp}/${p.hp_max}`));
+  info.append(hp, el('p', null, `Ouro: ${p.gold}  ·  Itens: ${p.items.length}`));
+  sheet.append(info);
+  body.append(sheet, el('h3', 'section', 'Atributos'), attributeBars(p.attributes),
+    el('p', 'muted small', 'Nos testes você rola um d20 e soma o atributo. Se igualar ou passar a CD, deu certo.'));
+}
+
+function pagePeople(body) {
+  if (!game.npcs.length) return body.append(el('p', 'muted', 'Você ainda não conheceu ninguém.'));
+  const list = el('div', 'people');
+  for (const n of [...game.npcs].sort((a, b) => (b.lastSeenTurn ?? 0) - (a.lastSeenTurn ?? 0))) {
+    const card = el('article', 'person');
+    card.append(svgEl(portraitSvg(n.name, { genre: game.genre }), 'person-face'));
+    const info = el('div');
+    info.append(el('h3', null, n.name), el('p', 'role', n.role));
+    if (n.appearance) info.append(el('p', null, `Aparência: ${n.appearance}`));
+    if (n.personality) info.append(el('p', null, `Jeito: ${n.personality}`));
+    if (n.lastLine) info.append(el('blockquote', null, `“${n.lastLine}”`));
+    if (n.lastSeenTurn) info.append(el('p', 'muted small', `Visto pela última vez no turno ${n.lastSeenTurn}.`));
+    card.append(info);
+    list.append(card);
+  }
+  body.append(list);
+}
+
+function pageWorld(body) {
+  const g = game;
+  body.append(
+    el('h3', 'world-name', g.title),
+    el('p', 'muted', [g.genre, g.tone].filter(Boolean).join(' · ')),
+    el('p', 'premise', g.premise),
+    el('h3', 'section', 'Onde você está'),
+    el('p', null, g.location),
+    el('h3', 'section', 'Até agora'),
+  );
+  const ol = el('ol', 'chronicle');
+  for (const t of g.chronicle) ol.append(el('li', null, t));
+  body.append(ol, el('p', 'muted small', `Turno ${g.turn}. O diário guarda a história completa.`));
+}
+
+function pageSystem(body) {
+  const list = el('div', 'system');
+  const back = el('button', 'primary', 'Voltar ao jogo');
+  back.addEventListener('click', closeMenu);
+  const fresh = el('button', null, 'Nova história');
+  fresh.addEventListener('click', () => {
+    if (confirm('Começar outra história? Esta continua salva, mas "Continuar" passará a abrir a nova.')) showCreate();
+  });
+  const title = el('button', null, 'Tela inicial');
+  title.addEventListener('click', showTitle);
+  list.append(back, fresh, title);
+  const keys = el('div', 'keys');
+  keys.append(el('h3', 'section', 'Atalhos'));
+  for (const [k, d] of [['Esc', 'abrir/fechar menu'], ['J', 'diário'], ['I', 'inventário'], ['C', 'personagem'], ['P', 'pessoas'], ['M', 'mundo'], ['1–4', 'escolher opção']]) {
+    const row = el('p');
+    row.append(el('kbd', null, k), document.createTextNode(` ${d}`));
+    keys.append(row);
+  }
+  body.append(list, keys, el('p', 'muted small', 'O jogo salva sozinho a cada turno.'));
+}
+
+// ---------- eventos ----------
 
 $('btn-new').addEventListener('click', showCreate);
+$('btn-continue').addEventListener('click', continueGame);
+$('btn-howto').addEventListener('click', () => ($('howto').hidden = !$('howto').hidden));
 $('btn-back').addEventListener('click', showTitle);
 $('create-form').addEventListener('submit', createWorld);
 $('custom-class-form').addEventListener('submit', (e) => {
@@ -284,8 +548,6 @@ $('custom-class-form').addEventListener('submit', (e) => {
   const custom = $('custom-class').value.trim();
   if (custom) pickClass({ custom });
 });
-$('btn-continue').addEventListener('click', continueGame);
-$('btn-menu').addEventListener('click', showTitle);
 $('free-form').addEventListener('submit', (e) => {
   e.preventDefault();
   const text = $('free-text').value.trim();
@@ -293,4 +555,33 @@ $('free-form').addEventListener('submit', (e) => {
   $('free-text').value = '';
   act({ text });
 });
+$('hud-hero').addEventListener('click', () => openMenu('character'));
+for (const b of document.querySelectorAll('[data-tab]')) b.addEventListener('click', () => openMenu(b.dataset.tab));
+$('menu-close').addEventListener('click', closeMenu);
+$('menu').addEventListener('click', (e) => {
+  if (e.target === $('menu')) closeMenu();
+});
+
+document.addEventListener('keydown', (e) => {
+  if ($('game-screen').hidden) return;
+  const typing = e.target instanceof HTMLInputElement;
+  if (e.key === 'Escape') {
+    e.preventDefault();
+    if (menuTab) closeMenu();
+    else openMenu('system');
+    return;
+  }
+  if (typing || e.ctrlKey || e.metaKey || e.altKey) return;
+  const tab = { j: 'journal', i: 'inventory', c: 'character', p: 'people', m: 'world' }[e.key.toLowerCase()];
+  if (tab) {
+    if (menuTab === tab) closeMenu();
+    else openMenu(tab);
+    return;
+  }
+  if (!menuTab && /^[1-4]$/.test(e.key)) {
+    const b = document.querySelectorAll('#options .option')[Number(e.key) - 1];
+    if (b && !b.disabled) b.click();
+  }
+});
+
 showTitle();

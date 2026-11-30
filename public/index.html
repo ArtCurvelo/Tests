@@ -7,11 +7,24 @@
   <link rel="stylesheet" href="/style.css">
 </head>
 <body>
-  <main id="title-screen" class="screen">
-    <h1>Mestre IA</h1>
+  <main id="title-screen" class="screen center title">
+    <div class="sparks" aria-hidden="true"></div>
+    <p class="kicker">um RPG narrado por IA</p>
+    <h1 class="logo">Mestre IA</h1>
     <p class="tagline">Cada partida, um mundo que nunca existiu.</p>
-    <button id="btn-new" class="big">Nova história</button>
-    <button id="btn-continue" class="big ghost" hidden>Continuar última</button>
+    <div class="title-buttons">
+      <button id="btn-new" class="big primary">Nova história</button>
+      <button id="btn-continue" class="big" hidden>Continuar última</button>
+      <button id="btn-howto" class="big ghost">Como jogar</button>
+    </div>
+    <section id="howto" class="howto" hidden>
+      <ol>
+        <li>Escolha uma caricatura e dê um nome.</li>
+        <li>A mestre cria um mundo novo e propõe classes. Escolha uma ou invente a sua.</li>
+        <li>Escolha opções ou escreva o que quer fazer. Opções com <span class="check-tag">Atributo · CD</span> rolam um d20.</li>
+        <li>Abra o menu com <kbd>Esc</kbd>: diário <kbd>J</kbd>, inventário <kbd>I</kbd>, personagem <kbd>C</kbd>.</li>
+      </ol>
+    </section>
     <p id="title-status" class="status" role="status"></p>
   </main>
 
@@ -44,52 +57,65 @@
   </main>
 
   <main id="game-screen" class="screen" hidden>
-    <header class="topbar">
-      <div>
+    <header class="hud">
+      <button id="hud-hero" class="hud-hero" title="Personagem (C)">
+        <span id="hud-avatar" class="hud-avatar"></span>
+        <span class="hud-who"><strong id="hud-name"></strong><small id="hud-class"></small></span>
+      </button>
+      <div class="hud-stats">
+        <div class="hp" title="Vida"><div id="hp-bar"></div><span id="hp-text"></span></div>
+        <span class="gold" title="Ouro">◉ <strong id="gold"></strong></span>
+      </div>
+      <div class="hud-place">
         <strong id="world-title"></strong>
-        <span id="world-genre" class="chip"></span>
+        <span><span id="world-genre" class="chip"></span> <span id="location"></span></span>
       </div>
-      <div class="topbar-right">
-        <span id="location"></span>
-        <button id="btn-menu" class="ghost small">Menu</button>
-      </div>
+      <nav class="hud-buttons">
+        <button data-tab="journal" title="Diário (J)">📜<span>Diário</span></button>
+        <button data-tab="inventory" title="Inventário (I)">🎒<span>Itens</span></button>
+        <button data-tab="system" title="Menu (Esc)">☰<span>Menu</span></button>
+      </nav>
     </header>
 
     <section class="stage" id="stage">
-      <div class="portrait-slot" id="portrait"></div>
+      <div id="toasts" class="toasts" aria-live="polite"></div>
       <div id="dice" class="dice" hidden></div>
-      <div class="dialogue">
-        <div class="speaker"><span id="speaker"></span> <span id="mood" class="mood"></span></div>
-        <p id="narration" class="narration"></p>
-        <p id="line" class="line"></p>
-        <div id="options" class="options"></div>
-        <form id="free-form" class="free">
-          <input id="free-text" maxlength="200" placeholder="Ou escreva o que você faz…" autocomplete="off">
-          <button type="submit" class="small">Fazer</button>
-        </form>
-        <p id="game-status" class="status" role="status"></p>
+      <div class="scene">
+        <div class="portrait-slot" id="portrait"></div>
+        <div class="dialogue">
+          <div class="speaker"><span id="speaker"></span> <span id="mood" class="mood"></span></div>
+          <p id="you-did" class="you-did" hidden></p>
+          <p id="narration" class="narration"></p>
+          <p id="line" class="line"></p>
+          <div id="options" class="options"></div>
+          <form id="free-form" class="free">
+            <input id="free-text" maxlength="200" placeholder="Ou escreva o que você faz…" autocomplete="off">
+            <button type="submit" class="small">Fazer</button>
+          </form>
+          <p id="game-status" class="status" role="status"></p>
+        </div>
       </div>
     </section>
 
-    <aside class="sidebar">
-      <section>
-        <div class="hero-card"><div id="player-avatar" class="mini-avatar"></div><h2 id="player-name"></h2></div>
-        <p id="player-concept" class="muted"></p>
-        <div class="hp"><div id="hp-bar"></div><span id="hp-text"></span></div>
-        <p>Ouro: <strong id="gold"></strong></p>
-        <ul id="attributes" class="attrs"></ul>
-        <h3>Itens</h3>
-        <ul id="items" class="items"></ul>
-      </section>
-      <section>
-        <h3>Pessoas que você conheceu</h3>
-        <ul id="npcs" class="npcs"></ul>
-      </section>
-      <section>
-        <h3>Crônica</h3>
-        <ol id="chronicle" class="chronicle"></ol>
-      </section>
-    </aside>
+    <div id="menu" class="menu-backdrop" hidden>
+      <div class="book" role="dialog" aria-modal="true" aria-labelledby="menu-title">
+        <nav class="book-tabs" role="tablist">
+          <button role="tab" data-tab="journal">📜 Diário</button>
+          <button role="tab" data-tab="inventory">🎒 Inventário</button>
+          <button role="tab" data-tab="character">🧑 Personagem</button>
+          <button role="tab" data-tab="people">👥 Pessoas</button>
+          <button role="tab" data-tab="world">🗺️ Mundo</button>
+          <button role="tab" data-tab="system">⚙️ Sistema</button>
+        </nav>
+        <section class="book-page">
+          <header class="page-head">
+            <h2 id="menu-title"></h2>
+            <button id="menu-close" class="close" title="Fechar (Esc)" aria-label="Fechar">✕</button>
+          </header>
+          <div id="menu-body" class="page-body"></div>
+        </section>
+      </div>
+    </div>
   </main>
 
   <script type="module" src="/app.js"></script>

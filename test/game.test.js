@@ -148,3 +148,46 @@ test('mestre falso também inventa classe a partir do texto', async () => {
   assert.equal(state.player.className, 'Mago De Feira');
   assert.equal(state.player.attributes.mente, 3);
 });
+
+test('diário guarda cada turno com ação, dado e mudanças', async () => {
+  const master = gm(21);
+  const state = await start(master);
+  state.current.options = [{ text: 'Pular', check: { attribute: 'agilidade', dc: 5 } }, { text: 'Ficar', check: null }];
+  master.provider = {
+    name: 'fixo',
+    complete: async () => JSON.stringify({
+      speaker: 'Ana', line: 'Pegue isto.', options: ['a', 'b'],
+      effects: { gold: 7, hp: -1, add_items: [{ name: 'lanterna velha', description: 'Pisca quando há perigo.' }] },
+    }),
+  };
+  await master.act(state, { choice: 0 });
+  assert.equal(state.journal.length, 2);
+  const e = state.journal[1];
+  assert.equal(e.turn, 2);
+  assert.equal(e.action.text, 'Pular');
+  assert.equal(e.action.check.attribute, 'agilidade');
+  assert.deepEqual(e.changes, { hp: -1, gold: 7, gained: ['lanterna velha'], lost: [] });
+  assert.deepEqual(state.player.items.at(-1), { name: 'lanterna velha', description: 'Pisca quando há perigo.', turn: 2 });
+  const ana = publicView(state).npcs.find((n) => n.name === 'Ana');
+  assert.equal(ana.lastLine, 'Pegue isto.');
+  assert.equal(ana.lastSeenTurn, 2);
+});
+
+test('itens perdidos saem da mochila pelo nome, sem diferenciar maiúsculas', async () => {
+  const master = gm(22);
+  const state = await start(master);
+  state.player.items = [{ name: 'Chave de Ferro', description: '', turn: 1 }];
+  master.provider = { name: 'fixo', complete: async () => JSON.stringify({ narration: 'A porta abre.', options: ['a', 'b'], effects: { remove_items: ['chave de ferro'] } }) };
+  await master.act(state, { choice: 0 });
+  assert.equal(state.player.items.length, 0);
+  assert.deepEqual(state.journal.at(-1).changes.lost, ['Chave de Ferro']);
+});
+
+test('save antigo (itens como texto, sem diário) é migrado', async () => {
+  const { migrateState, STATE_VERSION } = await import('../src/engine/state.js');
+  const old = { version: 2, phase: 'playing', location: 'Vila', player: { items: ['mapa'] }, history: [{ action: null, speaker: 'Narrador', narration: 'Oi', line: '' }] };
+  const s = migrateState(old);
+  assert.equal(s.version, STATE_VERSION);
+  assert.deepEqual(s.player.items, [{ name: 'mapa', description: '', turn: 0 }]);
+  assert.equal(s.journal.length, 1);
+});
