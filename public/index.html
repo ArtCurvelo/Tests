@@ -84,9 +84,12 @@
         <div class="portrait-slot" id="portrait"></div>
         <div class="dialogue">
           <div class="speaker"><span id="speaker"></span> <span id="mood" class="mood"></span></div>
-          <p id="you-did" class="you-did" hidden></p>
-          <p id="narration" class="narration"></p>
-          <p id="line" class="line"></p>
+          <div id="dialogue-text" class="dialogue-text" tabindex="0">
+            <p id="you-did" class="you-did" hidden></p>
+            <p id="narration" class="narration"></p>
+            <p id="line" class="line"></p>
+          </div>
+          <button id="read-more" class="read-more" type="button" hidden>▼ continuar lendo</button>
           <div id="options" class="options"></div>
           <form id="free-form" class="free">
             <input id="free-text" maxlength="200" placeholder="Ou escreva o que você faz…" autocomplete="off">

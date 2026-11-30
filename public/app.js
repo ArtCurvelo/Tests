@@ -245,8 +245,10 @@ function render(before) {
   const did = c.lastAction;
   $('you-did').hidden = !did;
   if (did) $('you-did').textContent = `Você: ${did.text}`;
+  $('dialogue-text').scrollTop = 0;
   typewrite($('narration'), c.narration);
   $('line').textContent = c.line ? `“${c.line}”` : '';
+  updateReadMore();
 
   renderDice(did?.check);
   renderOptions();
@@ -315,6 +317,14 @@ function toast(text, kind) {
   setTimeout(() => t.remove(), 3200);
 }
 
+// Quando o texto não cabe, mostra "continuar lendo" (para quem não tem rodinha no mouse).
+function updateReadMore() {
+  const t = $('dialogue-text');
+  const more = t.scrollTop + t.clientHeight < t.scrollHeight - 4;
+  t.classList.toggle('more', more);
+  $('read-more').hidden = !more;
+}
+
 let typeTimer = null;
 function typewrite(node, text) {
   clearInterval(typeTimer);
@@ -323,10 +333,12 @@ function typewrite(node, text) {
   typeTimer = setInterval(() => {
     node.textContent = text.slice(0, ++i);
     if (i >= text.length) clearInterval(typeTimer);
+    if (i % 20 === 0 || i >= text.length) updateReadMore();
   }, 14);
   node.onclick = () => {
     clearInterval(typeTimer);
     node.textContent = text;
+    updateReadMore();
   };
 }
 
@@ -554,6 +566,12 @@ $('free-form').addEventListener('submit', (e) => {
   if (!text) return;
   $('free-text').value = '';
   act({ text });
+});
+$('dialogue-text').addEventListener('scroll', updateReadMore);
+window.addEventListener('resize', updateReadMore);
+$('read-more').addEventListener('click', () => {
+  const t = $('dialogue-text');
+  t.scrollBy({ top: t.clientHeight * 0.8, behavior: 'smooth' });
 });
 $('hud-hero').addEventListener('click', () => openMenu('character'));
 for (const b of document.querySelectorAll('[data-tab]')) b.addEventListener('click', () => openMenu(b.dataset.tab));
