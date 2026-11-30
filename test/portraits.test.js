@@ -121,3 +121,11 @@ test('fila: espera o limite e tenta de novo; desiste depois de 3 falhas', async 
   assert.equal(calls, 1 + 3);         // 1 limite + 3 falhas, depois para de tentar
   await rm(dir, { recursive: true, force: true });
 });
+
+test('retrato do jogador usa sexo e cores escolhidos', async () => {
+  const { playerPrompt } = await import('../src/images/portraits.js');
+  const p = playerPrompt({ avatar: 'forasteiro', className: 'Pistoleiro', appearance: { sex: 'mulher', eyes: 'azul', hair: 'loiro', skin: 'negra' } }, { genre: 'faroeste', art_style: 'dusty' });
+  assert.match(p, /woman with dark brown skin, blond hair and blue eyes/);
+  assert.match(p, /wide-brimmed hat/);
+  assert.match(p, /Pistoleiro/);
+});

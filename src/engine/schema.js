@@ -1,5 +1,6 @@
 // Valida e normaliza o que a IA devolve. A IA erra formato; o jogo não pode quebrar por isso.
 import { ATTRIBUTES, EFFECT_LIMITS, clamp } from './rules.js';
+import { normalizeGender, normalizeVoiceHint } from './voices.js';
 
 export class SchemaError extends Error {}
 
@@ -42,6 +43,8 @@ export function normalizeNpc(raw) {
     goal: str(raw.goal, 160),
     secret: str(raw.secret, 200),
     portrait: str(raw.portrait, 300),
+    gender: normalizeGender(raw.gender),
+    voiceHint: normalizeVoiceHint(raw.voice),
   };
 }
 

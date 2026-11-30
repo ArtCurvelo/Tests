@@ -1,25 +1,33 @@
 // Estado da partida. O servidor é a autoridade: a IA sugere, o código aplica com limites.
 import { skillCheck, clamp } from './rules.js';
 import { normalizeNpc } from './schema.js';
+import { voiceProfile } from './voices.js';
 
 const MAX_NPCS = 12;
 const HISTORY_SIZE = 6;
 const CHRONICLE_SIZE = 40;
 const JOURNAL_SIZE = 500;
 const MAX_ITEMS = 12;
-export const STATE_VERSION = 3;
+export const STATE_VERSION = 4;
+
+const npcVoice = (state, npc) => voiceProfile(`${state.voiceSalt}:${npc.name}`, { gender: npc.gender, ...npc.voiceHint });
 
 // Partida nasce na fase "class": o mundo existe, mas o jogador ainda escolhe quem será nele.
-export function createGame(world, id, hero) {
-  return {
+export function createGame(world, id, hero, voiceSalt = id) {
+  const state = {
     id,
     version: STATE_VERSION,
     phase: 'class',
+    language: hero.language ?? 'pt-BR',
+    voiceSalt,
+    narratorVoice: voiceProfile(`${voiceSalt}:narrador`, { gender: voiceSalt.charCodeAt(0) % 2 ? 'f' : 'm' }),
     createdAt: new Date().toISOString(),
     world,
     player: {
       name: hero.name,
       avatar: hero.avatar,
+      appearance: hero.appearance,
+      voice: voiceProfile(`${voiceSalt}:jogador`, { gender: hero.appearance?.sex === 'mulher' ? 'f' : hero.appearance?.sex === 'homem' ? 'm' : 'x' }),
       look: hero.look,
       className: null,
       concept: null,
@@ -39,6 +47,8 @@ export function createGame(world, id, hero) {
     over: false,
     ending: null,
   };
+  for (const n of state.npcs) n.voice = npcVoice(state, n);
+  return state;
 }
 
 export function chooseClass(state, cls) {
@@ -92,12 +102,13 @@ export function applyTurn(state, turn, action = null) {
   }
 
   for (const npc of turn.new_npcs) {
-    if (!findNpc(state, npc.name) && state.npcs.length < MAX_NPCS) state.npcs.push({ ...npc, met: true });
+    if (!findNpc(state, npc.name) && state.npcs.length < MAX_NPCS) state.npcs.push({ ...npc, met: true, voice: npcVoice(state, npc) });
   }
   if (turn.speaker !== 'Narrador') {
     let npc = findNpc(state, turn.speaker);
     if (!npc && state.npcs.length < MAX_NPCS) {
       npc = { ...normalizeNpc({ name: turn.speaker, role: 'desconhecido' }), met: true };
+      npc.voice = npcVoice(state, npc);
       state.npcs.push(npc);
     }
     if (npc) {
@@ -155,6 +166,8 @@ export function publicView(state) {
     tone: state.world.tone,
     premise: state.world.premise,
     phase: state.phase,
+    language: state.language,
+    narratorVoice: state.narratorVoice,
     classes: state.phase === 'class' ? state.world.classes : undefined,
     location: state.location,
     turn: state.turn,
@@ -163,6 +176,8 @@ export function publicView(state) {
     player: {
       name: state.player.name,
       avatar: state.player.avatar,
+      appearance: state.player.appearance,
+      voice: state.player.voice,
       className: state.player.className,
       concept: state.player.concept,
       attributes: state.player.attributes,
@@ -173,7 +188,7 @@ export function publicView(state) {
     },
     npcs: state.npcs
       .filter((n) => n.met)
-      .map(({ name, role, appearance, personality, lastSeenTurn, lastLine }) => ({ name, role, appearance, personality, lastSeenTurn, lastLine })),
+      .map(({ name, role, appearance, personality, lastSeenTurn, lastLine, voice }) => ({ name, role, appearance, personality, lastSeenTurn, lastLine, voice })),
     current: state.current && {
       narration: state.current.narration,
       speaker: state.current.speaker,
@@ -200,6 +215,12 @@ export function migrateState(state) {
     narration: h.narration, line: h.line, changes: { hp: 0, gold: 0, gained: [], lost: [] },
   }));
   state.phase ??= 'playing';
+  // v4: idioma e vozes
+  state.language ??= 'pt-BR';
+  state.voiceSalt ??= state.id;
+  state.narratorVoice ??= voiceProfile(`${state.voiceSalt}:narrador`, { gender: 'f' });
+  state.player.voice ??= voiceProfile(`${state.voiceSalt}:jogador`, {});
+  for (const n of state.npcs ?? []) n.voice ??= npcVoice(state, { gender: 'x', voiceHint: {}, ...n });
   state.version = STATE_VERSION;
   return state;
 }

@@ -15,6 +15,7 @@
     <div class="title-buttons">
       <button id="btn-new" class="big primary">Nova história</button>
       <button id="btn-continue" class="big" hidden>Continuar última</button>
+      <button id="btn-settings" class="big ghost">⚙️ Configurações</button>
       <button id="btn-howto" class="big ghost">Como jogar</button>
     </div>
     <section id="howto" class="howto" hidden>
@@ -28,16 +29,56 @@
     <p id="title-status" class="status" role="status"></p>
   </main>
 
+  <main id="settings-screen" class="screen center" hidden>
+    <h1>Configurações</h1>
+    <form id="settings-form" class="settings">
+      <section>
+        <h2>Idioma da história</h2>
+        <p class="muted small">A mestre escreve e as vozes falam neste idioma. Vale para histórias novas.</p>
+        <div id="set-language" class="chips-row" role="radiogroup" aria-label="Idioma"></div>
+      </section>
+      <section>
+        <h2>Vozes</h2>
+        <label class="switch"><input type="checkbox" id="set-voices"> Ler as falas em voz alta</label>
+        <label class="switch"><input type="checkbox" id="set-narration"> Ler também a narração</label>
+        <label class="switch"><input type="checkbox" id="set-actions"> Ler as minhas ações (voz do meu personagem)</label>
+        <label class="slider">Volume <input type="range" id="set-volume" min="0" max="1" step="0.05"></label>
+        <label class="slider">Velocidade <input type="range" id="set-speed" min="0.7" max="1.4" step="0.05"></label>
+        <div class="voice-test">
+          <button type="button" id="btn-test-voice">🔊 Testar vozes</button>
+          <span id="voice-info" class="muted small"></span>
+        </div>
+      </section>
+      <button type="button" id="btn-settings-back" class="big primary">Pronto</button>
+    </form>
+  </main>
+
   <main id="create-screen" class="screen center" hidden>
     <h1>Quem é você?</h1>
-    <p class="tagline">Escolha sua caricatura e dê um nome. A mestre cuida do resto.</p>
-    <div id="avatar-grid" class="avatar-grid" role="radiogroup" aria-label="Caricaturas"></div>
-    <form id="create-form" class="create-form">
-      <input id="hero-name" maxlength="24" placeholder="Nome do personagem" autocomplete="off">
-      <button type="submit" id="btn-create" class="big">Criar mundo</button>
-    </form>
-    <button id="btn-back" class="ghost small">Voltar</button>
-    <p id="create-status" class="status" role="status"></p>
+    <div class="creator">
+      <div class="creator-preview">
+        <div id="hero-preview" class="hero-preview"></div>
+        <p class="muted small">O retrato realista é pintado pela IA a partir destas escolhas.</p>
+      </div>
+      <div class="creator-options">
+        <h3>Estilo</h3>
+        <div id="avatar-grid" class="avatar-grid" role="radiogroup" aria-label="Estilos"></div>
+        <h3>Sexo</h3>
+        <div id="pick-sex" class="chips-row" role="radiogroup" aria-label="Sexo"></div>
+        <h3>Pele</h3>
+        <div id="pick-skin" class="swatches" role="radiogroup" aria-label="Pele"></div>
+        <h3>Cabelo</h3>
+        <div id="pick-hair" class="swatches" role="radiogroup" aria-label="Cabelo"></div>
+        <h3>Olhos</h3>
+        <div id="pick-eyes" class="swatches" role="radiogroup" aria-label="Olhos"></div>
+        <form id="create-form" class="create-form">
+          <input id="hero-name" maxlength="24" placeholder="Nome do personagem" autocomplete="off">
+          <button type="submit" id="btn-create" class="big primary">Criar mundo</button>
+        </form>
+        <p id="create-status" class="status" role="status"></p>
+        <button id="btn-back" class="ghost small">Voltar</button>
+      </div>
+    </div>
   </main>
 
   <main id="class-screen" class="screen center" hidden>
@@ -83,7 +124,8 @@
       <div class="scene">
         <div class="portrait-slot" id="portrait"></div>
         <div class="dialogue">
-          <div class="speaker"><span id="speaker"></span> <span id="mood" class="mood"></span></div>
+          <div class="speaker"><span id="speaker"></span> <span id="mood" class="mood"></span>
+            <button id="btn-replay" class="replay" type="button" title="Ouvir de novo" aria-label="Ouvir de novo" hidden>🔊</button></div>
           <div id="dialogue-text" class="dialogue-text" tabindex="0">
             <p id="you-did" class="you-did" hidden></p>
             <p id="narration" class="narration"></p>

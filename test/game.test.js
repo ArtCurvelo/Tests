@@ -191,3 +191,48 @@ test('save antigo (itens como texto, sem diário) é migrado', async () => {
   assert.deepEqual(s.player.items, [{ name: 'mapa', description: '', turn: 0 }]);
   assert.equal(s.journal.length, 1);
 });
+
+test('criação: sexo, cores e idioma são validados e guardados', async () => {
+  const state = await gm(31).newGame({ name: 'Lia', avatar: 'rebelde', appearance: { sex: 'mulher', eyes: 'verde', hair: 'ruivo', skin: 'clara' }, language: 'en' });
+  assert.deepEqual(state.player.appearance, { sex: 'mulher', eyes: 'verde', hair: 'ruivo', skin: 'clara' });
+  assert.equal(state.language, 'en');
+  assert.equal(state.player.voice.gender, 'f');
+  assert.match(state.player.look, /mulher.*ruivo.*verdes/);
+  assert.throws(() => validateHero({ name: 'A', avatar: 'pirata', appearance: { sex: 'dragão' } }), /homem ou mulher/);
+  assert.throws(() => validateHero({ name: 'A', avatar: 'pirata', appearance: { eyes: 'arco-íris' } }), /cor inválida/);
+  assert.equal(validateHero({ name: 'A', avatar: 'pirata', language: 'klingon' }).language, 'pt-BR');
+});
+
+test('idioma escolhido vai para as instruções da mestre', async () => {
+  const master = gm(32);
+  const systems = [];
+  const real = master.provider;
+  master.provider = { name: 'espião', complete: async (args) => (systems.push(args.system), real.complete(args)) };
+  const state = await master.newGame({ ...HERO, language: 'es' });
+  await master.pickClass(state, { choice: 0 });
+  assert.ok(systems.length >= 2);
+  for (const s of systems) {
+    assert.match(s, /em español/);
+    assert.ok(!s.includes('{IDIOMA}'));
+  }
+});
+
+test('vozes: cada NPC, o jogador e a narradora têm voz; nova partida sorteia outras', async () => {
+  const a = await start(gm(33));
+  const b = await start(gm(33)); // mesmo mundo do mestre falso, partida diferente
+  const view = publicView(a);
+  assert.ok(view.player.voice && view.narratorVoice);
+  assert.ok(view.npcs.every((n) => n.voice && typeof n.voice.pitch === 'number'));
+  const va = a.npcs.map((n) => n.voice.variant);
+  const vb = b.npcs.map((n) => n.voice.variant);
+  assert.notDeepEqual(va, vb);
+});
+
+test('save da versão 3 ganha idioma e vozes', async () => {
+  const { migrateState, STATE_VERSION } = await import('../src/engine/state.js');
+  const old = { version: 3, id: 'x', phase: 'playing', location: 'Vila', player: { items: [] }, npcs: [{ name: 'Ana', met: true }], journal: [], history: [] };
+  const s = migrateState(old);
+  assert.equal(s.version, STATE_VERSION);
+  assert.equal(s.language, 'pt-BR');
+  assert.ok(s.narratorVoice && s.player.voice && s.npcs[0].voice);
+});

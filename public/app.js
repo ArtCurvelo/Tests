@@ -1,10 +1,13 @@
 import { portraitSvg, avatarSvg } from './portrait.js';
 import { AVATARS } from './avatars.js';
+import { SEXES, SKIN_TONES, HAIR_COLORS, EYE_COLORS, LANGUAGES, DEFAULT_APPEARANCE, findLanguage } from './options.js';
+import { loadSettings, saveSettings } from './settings.js';
+import { voiceSupported, loadVoices, listVoices, voiceFor, speak, stopSpeaking } from './voice.js';
 
 const $ = (id) => document.getElementById(id);
 const LABELS = { forca: 'Força', agilidade: 'Agilidade', mente: 'Mente', carisma: 'Carisma' };
 const LAST_KEY = 'mestre-ia:last-game';
-const SCREENS = ['title-screen', 'create-screen', 'class-screen', 'game-screen'];
+const SCREENS = ['title-screen', 'settings-screen', 'create-screen', 'class-screen', 'game-screen'];
 const TABS = {
   journal: 'Diário',
   inventory: 'Inventário',
@@ -17,6 +20,10 @@ const TABS = {
 let game = null;
 let busy = false;
 let chosenAvatar = null;
+let appearance = { ...DEFAULT_APPEARANCE };
+let settings = loadSettings();
+let settingsReturn = 'title-screen';
+let sceneCtrl = null; // controla a leitura em voz alta do turno atual
 let menuTab = null;
 let journalCache = null; // { turn, entries }
 let portraits = { ready: {}, pending: 0 }; // retratos realistas já gerados (nome -> url)
@@ -61,7 +68,7 @@ function face(key, { mood, avatar } = {}) {
     return img;
   }
   const holder = el('div', 'svg-face');
-  holder.innerHTML = key === '@player' ? avatarSvg(avatar ?? game.player.avatar, { mood }) : portraitSvg(key, { mood, genre: game?.genre });
+  holder.innerHTML = key === '@player' ? avatarSvg(avatar ?? game.player.avatar, { mood, appearance: game.player.appearance }) : portraitSvg(key, { mood, genre: game?.genre });
   return holder;
 }
 
@@ -96,7 +103,7 @@ function drawSpeaker(animate) {
   const slot = $('portrait');
   const card = el('div', 'portrait-card');
   card.append(c.speaker === 'Narrador' ? face('Narrador') : face(c.speaker, { mood: c.mood }));
-  card.append(el('span', 'nameplate', c.speaker === 'Narrador' ? 'Narradora' : c.speaker));
+  card.append(el('span', 'nameplate', c.speaker === 'Narrador' ? narratorLabel() : c.speaker));
   slot.replaceChildren(card);
   if (animate) {
     slot.classList.remove('enter');
@@ -148,6 +155,7 @@ function itemIcon(name) {
 // ---------- título ----------
 
 function showTitle() {
+  stopScene();
   clearTimeout(portraitTimer);
   closeMenu();
   showScreen('title-screen');
@@ -176,9 +184,15 @@ async function continueGame() {
 // ---------- criação de personagem ----------
 
 function showCreate() {
+  stopScene();
   closeMenu();
   showScreen('create-screen');
   document.body.dataset.genre = 'fantasy';
+  chosenAvatar ??= AVATARS[0].id;
+  drawCreator();
+}
+
+function drawCreator() {
   const grid = $('avatar-grid');
   grid.replaceChildren(
     ...AVATARS.map((a) => {
@@ -186,13 +200,47 @@ function showCreate() {
       b.type = 'button';
       b.setAttribute('role', 'radio');
       b.setAttribute('aria-checked', String(a.id === chosenAvatar));
-      b.append(svgEl(avatarSvg(a.id)), el('span', null, a.label));
+      b.title = a.label;
+      b.append(svgEl(avatarSvg(a.id, { appearance })), el('span', null, a.label));
       b.addEventListener('click', () => {
         chosenAvatar = a.id;
-        for (const c of grid.children) c.setAttribute('aria-checked', 'false');
-        b.setAttribute('aria-checked', 'true');
-        $('hero-name').focus();
+        drawCreator();
       });
+      return b;
+    }),
+  );
+  chips($('pick-sex'), SEXES, appearance.sex, (id) => ((appearance.sex = id), drawCreator()));
+  swatches($('pick-skin'), SKIN_TONES, appearance.skin, (id) => ((appearance.skin = id), drawCreator()));
+  swatches($('pick-hair'), HAIR_COLORS, appearance.hair, (id) => ((appearance.hair = id), drawCreator()));
+  swatches($('pick-eyes'), EYE_COLORS, appearance.eyes, (id) => ((appearance.eyes = id), drawCreator()));
+  const name = $('hero-name').value.trim();
+  $('hero-preview').replaceChildren(svgEl(avatarSvg(chosenAvatar, { appearance, label: name || 'Você' })), el('span', 'nameplate', name || 'Seu nome'));
+}
+
+function chips(box, list, current, onPick) {
+  box.replaceChildren(
+    ...list.map((o) => {
+      const b = el('button', 'chip-btn', o.label);
+      b.type = 'button';
+      b.setAttribute('role', 'radio');
+      b.setAttribute('aria-checked', String(o.id === current));
+      b.addEventListener('click', () => onPick(o.id));
+      return b;
+    }),
+  );
+}
+
+function swatches(box, list, current, onPick) {
+  box.replaceChildren(
+    ...list.map((o) => {
+      const b = el('button', 'swatch');
+      b.type = 'button';
+      b.title = o.label;
+      b.setAttribute('aria-label', o.label);
+      b.setAttribute('role', 'radio');
+      b.setAttribute('aria-checked', String(o.id === current));
+      b.style.background = o.hex;
+      b.addEventListener('click', () => onPick(o.id));
       return b;
     }),
   );
@@ -201,11 +249,11 @@ function showCreate() {
 async function createWorld(e) {
   e.preventDefault();
   const name = $('hero-name').value.trim();
-  if (!chosenAvatar) return ($('create-status').textContent = 'Escolha uma caricatura primeiro.');
+  if (!chosenAvatar) return ($('create-status').textContent = 'Escolha um estilo primeiro.');
   if (!name) return ($('create-status').textContent = 'Dê um nome ao personagem.');
   setBusy(true, 'A mestre está criando um mundo…');
   try {
-    game = await api('POST', '/api/games', { name, avatar: chosenAvatar });
+    game = await api('POST', '/api/games', { name, avatar: chosenAvatar, appearance, language: settings.language });
     localStorage.setItem(LAST_KEY, game.id);
     journalCache = null;
     portraits = { ready: {}, pending: 0 };
@@ -215,6 +263,59 @@ async function createWorld(e) {
     setBusy(false);
     $('create-status').textContent = `Não deu: ${err.message}`;
   }
+}
+
+// ---------- configurações ----------
+
+function showSettings(from) {
+  stopScene();
+  closeMenu();
+  settingsReturn = from;
+  showScreen('settings-screen');
+  chips($('set-language'), LANGUAGES, settings.language, (id) => {
+    settings.language = id;
+    persistSettings();
+    showSettings(settingsReturn);
+  });
+  $('set-voices').checked = settings.voices;
+  $('set-narration').checked = settings.readNarration;
+  $('set-actions').checked = settings.readActions;
+  $('set-volume').value = settings.volume;
+  $('set-speed').value = settings.speed;
+  updateVoiceInfo();
+}
+
+function persistSettings() {
+  saveSettings(settings);
+  updateVoiceInfo();
+}
+
+async function updateVoiceInfo() {
+  if (!voiceSupported()) {
+    $('voice-info').textContent = 'Este navegador não tem vozes. Use o Microsoft Edge ou o Chrome.';
+    return;
+  }
+  await loadVoices();
+  const list = listVoices(settings.language);
+  const natural = list.filter((v) => /natural|neural|online/i.test(v.name)).length;
+  $('voice-info').textContent = list.length
+    ? `${list.length} voz(es) para ${findLanguage(settings.language).label}${natural ? `, ${natural} neurais` : ''}.${natural ? '' : ' Dica: o Microsoft Edge tem vozes "Natural", bem mais realistas.'}`
+    : `Nenhuma voz em ${findLanguage(settings.language).label} neste navegador. Tente o Microsoft Edge.`;
+}
+
+async function testVoices() {
+  await loadVoices();
+  stopSpeaking();
+  const lang = settings.language;
+  const samples = {
+    'pt-BR': ['Bem-vindo, viajante. A história está só começando.', 'Você não deveria estar aqui. Mas já que está...'],
+    en: ['Welcome, traveler. The story is only beginning.', 'You should not be here. But since you are...'],
+    es: ['Bienvenido, viajero. La historia apenas comienza.', 'No deberías estar aquí. Pero ya que estás...'],
+  }[lang] ?? [];
+  const opts = { lang, volume: settings.volume, speed: settings.speed };
+  const ok = await speak(samples[0], { gender: 'f', pitch: 1, rate: 1, variant: 0 }, opts);
+  if (ok) await speak(samples[1], { gender: 'm', pitch: 0.85, rate: 0.95, variant: 3 }, opts);
+  else $('voice-info').textContent = 'Não consegui tocar nenhuma voz neste idioma.';
 }
 
 // ---------- escolha de classe ----------
@@ -264,6 +365,7 @@ function showGame() {
 async function act(input) {
   if (busy || !game || game.over) return;
   const before = game;
+  stopScene();
   setBusy(true, 'A mestre está pensando…');
   try {
     game = await api('POST', `/api/games/${game.id}/act`, input);
@@ -298,16 +400,12 @@ function render(before) {
   // Retrato sobe a cada fala nova
   drawSpeaker(true);
 
-  $('speaker').textContent = c.speaker;
+  $('speaker').textContent = c.speaker === 'Narrador' ? narratorLabel() : c.speaker;
   $('mood').textContent = c.speaker === 'Narrador' ? '' : c.mood;
   $('mood').hidden = c.speaker === 'Narrador';
   const did = c.lastAction;
-  $('you-did').hidden = !did;
-  if (did) $('you-did').textContent = `Você: ${did.text}`;
   $('dialogue-text').scrollTop = 0;
-  typewrite($('narration'), c.narration);
-  $('line').textContent = c.line ? `“${c.line}”` : '';
-  updateReadMore();
+  playScene();
 
   renderDice(did?.check);
   renderOptions();
@@ -376,29 +474,123 @@ function toast(text, kind) {
   setTimeout(() => t.remove(), 3200);
 }
 
+// ---------- voz ----------
+
+function narratorLabel() {
+  return findLanguage(game?.language)?.narrator ?? 'Narradora';
+}
+
+function voiceOn() {
+  return settings.voices && voiceSupported();
+}
+
+function speakerVoice(name) {
+  if (name === 'Narrador') return game.narratorVoice;
+  return game.npcs.find((n) => n.name === name)?.voice ?? { gender: 'x', pitch: 1, rate: 1, variant: name.length * 31 };
+}
+
+// Partes do turno, na ordem em que são lidas: minha ação, narração, fala do NPC.
+function sceneParts() {
+  const c = game.current;
+  const parts = [];
+  if (c.lastAction) parts.push({ node: $('you-did'), prefix: 'Você: ', text: c.lastAction.text, voice: settings.readActions ? game.player.voice : null, instant: true });
+  if (c.narration) parts.push({ node: $('narration'), text: c.narration, voice: settings.readNarration ? game.narratorVoice : null });
+  if (c.line) parts.push({ node: $('line'), prefix: '“', suffix: '”', text: c.line, voice: speakerVoice(c.speaker) });
+  return parts;
+}
+
+function stopScene() {
+  sceneCtrl?.abort();
+  sceneCtrl = null;
+  stopSpeaking();
+}
+
+// Mostra o turno: o texto vai aparecendo junto com a voz de quem fala.
+// Fala só uma vez; clicar no texto pula a leitura e mostra tudo.
+async function playScene() {
+  stopScene();
+  const ctrl = new AbortController();
+  sceneCtrl = ctrl;
+  const parts = sceneParts();
+  const full = (p) => `${p.prefix ?? ''}${p.text}${p.suffix ?? ''}`;
+  for (const id of ['you-did', 'narration', 'line']) $(id).textContent = '';
+  $('you-did').hidden = !game.current.lastAction;
+  ctrl.signal.addEventListener('abort', () => {
+    for (const p of parts) p.node.textContent = full(p);
+    updateReadMore();
+  });
+  $('btn-replay').hidden = !voiceOn() || !parts.some((p) => p.voice);
+  if (voiceOn()) await loadVoices();
+
+  for (const p of parts) {
+    if (ctrl.signal.aborted) return;
+    const show = (n) => {
+      if (ctrl.signal.aborted) return;
+      p.node.textContent = (p.prefix ?? '') + p.text.slice(0, n) + (n >= p.text.length ? p.suffix ?? '' : '');
+      updateReadMore();
+    };
+    if (p.instant) show(p.text.length);
+    if (voiceOn() && p.voice && voiceFor(p.voice, game.language)) {
+      await speakWithText(p, show, ctrl.signal);
+    } else if (!p.instant) {
+      await typeText(p, show, ctrl.signal, p.node === $('line') ? 4 : 14);
+    }
+    show(p.text.length);
+  }
+  if (sceneCtrl === ctrl) sceneCtrl = null;
+}
+
+// Usa os eventos de palavra da voz; se a voz não manda eventos, estima pelo tempo.
+async function speakWithText(p, show, signal) {
+  let byVoice = 0;
+  let gotBoundary = false;
+  const start = Date.now();
+  const cps = 14 * (p.voice.rate ?? 1) * settings.speed; // letras por segundo, aproximado
+  const timer = setInterval(() => show(gotBoundary ? byVoice : Math.floor(((Date.now() - start) / 1000) * cps)), 60);
+  await speak(p.text, p.voice, {
+    lang: game.language,
+    volume: settings.volume,
+    speed: settings.speed,
+    signal,
+    onProgress: (i) => {
+      gotBoundary = true;
+      byVoice = Math.max(byVoice, i);
+    },
+  });
+  clearInterval(timer);
+}
+
+function typeText(p, show, signal, msPerChar) {
+  return new Promise((resolve) => {
+    let i = 0;
+    const t = setInterval(() => {
+      if (signal.aborted || i >= p.text.length) {
+        clearInterval(t);
+        return resolve();
+      }
+      show(++i);
+    }, msPerChar);
+  });
+}
+
+// 🔊 repete só o áudio, sem reescrever o texto.
+async function replayVoice() {
+  stopScene();
+  const ctrl = new AbortController();
+  sceneCtrl = ctrl;
+  await loadVoices();
+  for (const p of sceneParts()) {
+    if (ctrl.signal.aborted) return;
+    if (p.voice) await speak(p.text, p.voice, { lang: game.language, volume: settings.volume, speed: settings.speed, signal: ctrl.signal });
+  }
+}
+
 // Quando o texto não cabe, mostra "continuar lendo" (para quem não tem rodinha no mouse).
 function updateReadMore() {
   const t = $('dialogue-text');
   const more = t.scrollTop + t.clientHeight < t.scrollHeight - 4;
   t.classList.toggle('more', more);
   $('read-more').hidden = !more;
-}
-
-let typeTimer = null;
-function typewrite(node, text) {
-  clearInterval(typeTimer);
-  node.textContent = '';
-  let i = 0;
-  typeTimer = setInterval(() => {
-    node.textContent = text.slice(0, ++i);
-    if (i >= text.length) clearInterval(typeTimer);
-    if (i % 20 === 0 || i >= text.length) updateReadMore();
-  }, 14);
-  node.onclick = () => {
-    clearInterval(typeTimer);
-    node.textContent = text;
-    updateReadMore();
-  };
 }
 
 // ---------- menu ----------
@@ -603,7 +795,9 @@ function pageSystem(body) {
   });
   const title = el('button', null, 'Tela inicial');
   title.addEventListener('click', showTitle);
-  list.append(back, fresh, title);
+  const conf = el('button', null, '⚙️ Configurações');
+  conf.addEventListener('click', () => showSettings('game-screen'));
+  list.append(back, conf, fresh, title);
   const keys = el('div', 'keys');
   keys.append(el('h3', 'section', 'Atalhos'));
   for (const [k, d] of [['Esc', 'abrir/fechar menu'], ['J', 'diário'], ['I', 'inventário'], ['C', 'personagem'], ['P', 'pessoas'], ['M', 'mundo'], ['1–4', 'escolher opção']]) {
@@ -617,6 +811,20 @@ function pageSystem(body) {
 // ---------- eventos ----------
 
 $('btn-new').addEventListener('click', showCreate);
+$('btn-settings').addEventListener('click', () => showSettings('title-screen'));
+$('btn-settings-back').addEventListener('click', () => {
+  if (settingsReturn === 'game-screen' && game) showScreen('game-screen');
+  else showTitle();
+});
+$('set-voices').addEventListener('change', (e) => ((settings.voices = e.target.checked), persistSettings()));
+$('set-narration').addEventListener('change', (e) => ((settings.readNarration = e.target.checked), persistSettings()));
+$('set-actions').addEventListener('change', (e) => ((settings.readActions = e.target.checked), persistSettings()));
+$('set-volume').addEventListener('input', (e) => ((settings.volume = Number(e.target.value)), persistSettings()));
+$('set-speed').addEventListener('input', (e) => ((settings.speed = Number(e.target.value)), persistSettings()));
+$('btn-test-voice').addEventListener('click', testVoices);
+$('btn-replay').addEventListener('click', replayVoice);
+$('dialogue-text').addEventListener('click', () => sceneCtrl?.abort());
+$('hero-name').addEventListener('input', () => drawCreator());
 $('btn-continue').addEventListener('click', continueGame);
 $('btn-howto').addEventListener('click', () => ($('howto').hidden = !$('howto').hidden));
 $('btn-back').addEventListener('click', showTitle);

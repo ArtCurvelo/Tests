@@ -5,7 +5,7 @@ RPG de navegador em que uma IA é a mestre. Cada partida começa com um mundo no
 personalidade, objetivo e segredo. Você escolhe opções ou escreve o que quer fazer.
 
 Como começa uma partida:
-1. Você escolhe uma caricatura e dá um nome ao personagem.
+1. Você escolhe o estilo da caricatura, sexo, pele, cabelo e olhos, e dá um nome.
 2. A mestre cria o mundo e propõe classes que fazem sentido nele.
 3. Você escolhe uma classe, ou inventa a sua (a mestre ajusta, o código mantém justo).
 4. A história começa.
@@ -45,6 +45,18 @@ Copie `.env.example` para `.env` e escolha:
 
 O `.env` não vai para o git.
 
+## Configurações e vozes
+
+Na tela inicial (e no menu do jogo, aba Sistema) ficam as **Configurações**:
+
+- **Idioma da história**: português, inglês ou espanhol. A mestre escreve nesse idioma e as vozes falam nele.
+- **Vozes**: cada personagem fala com uma voz própria, sorteada de novo a cada história
+  (o tipo de voz, o tom e a velocidade). A sua ação é lida com a voz do seu personagem,
+  a narração com a voz da narradora e cada NPC com a dele. O texto aparece junto com a voz;
+  clique no texto para pular. O botão 🔊 repete a fala.
+- As vozes são as do próprio navegador, de graça. No **Microsoft Edge** há vozes "Natural"
+  (neurais), bem mais realistas que as do Chrome.
+
 ## Retratos realistas
 
 Cada personagem (você e os NPCs) ganha um retrato gerado pelo [Pollinations](https://pollinations.ai).
@@ -77,7 +89,8 @@ npm test
 
 ## Status
 
-- Mestre falso: validado (42 testes automáticos + jogo aberto no navegador, sem erros no console).
+- Mestre falso: validado (54 testes automáticos + jogo aberto no navegador, sem erros no console).
 - Gemini: funcionando com a IA real (testado pelo Arthur no PC).
 - Ollama: implementado, testado só com respostas simuladas.
-- Retratos: testados com um Pollinations simulado; a chamada real ao Pollinations ainda não foi validada.
+- Retratos: funcionando no PC do Arthur.
+- Vozes: testadas com vozes simuladas no formato do Edge; ainda não ouvidas no PC de verdade.

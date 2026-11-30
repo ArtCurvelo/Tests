@@ -5,6 +5,7 @@ import { mkdir, writeFile, access } from 'node:fs/promises';
 import path from 'node:path';
 import { RateLimitError } from './pollinations.js';
 import { findAvatar } from '../../public/avatars.js';
+import { describeAppearance } from '../../public/options.js';
 
 const GAME_ID_RE = /^[0-9a-f-]{36}$/;
 export const SLUG_RE = /^[a-z0-9-]{1,48}$/;
@@ -29,8 +30,9 @@ export function npcPrompt(npc, world) {
 }
 
 export function playerPrompt(player, world) {
-  const look = findAvatar(player.avatar)?.lookEn ?? 'a traveler';
-  return `${QUALITY}. ${look}, dressed and equipped as a ${player.className} (${world.genre}). Setting: ${world.art_style || world.genre}.`;
+  const style = findAvatar(player.avatar)?.lookEn ?? 'a traveler';
+  const body = player.appearance ? describeAppearance(player.appearance).en : 'a person';
+  return `${QUALITY}. A ${body}; ${style}; dressed and equipped as a ${player.className} (${world.genre}). Setting: ${world.art_style || world.genre}.`;
 }
 
 export function createPortraitService({ dir, client, log = () => {}, wait = (ms) => new Promise((r) => setTimeout(r, ms)) }) {

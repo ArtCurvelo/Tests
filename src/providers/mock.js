@@ -81,6 +81,8 @@ export function createMockProvider({ seed = 42 } = {}) {
     const npcs = t.names.slice(0, 4).map((name, i) => ({
       name,
       role: t.roles[i],
+      gender: /^(Irmã|Dama|Dra|Mãe|Agente Sol|Xerife|Lulu|A Viúva)/.test(name) ? 'f' : 'm',
+      voice: pick(rng, ['grave e lenta', 'média e normal', 'aguda e rápida', 'grave e rápida', 'aguda e lenta']),
       personality: pick(rng, ['sarcástica', 'gentil mas cansada', 'ambiciosa', 'medrosa', 'leal até demais']),
       appearance: pick(rng, ['cicatriz no queixo', 'olhos de cores diferentes', 'roupas remendadas', 'sorriso fácil demais']),
       goal: pick(rng, ['pagar uma dívida antiga', 'fugir da cidade', 'vingar alguém', 'descobrir a verdade']),

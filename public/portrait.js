@@ -2,6 +2,7 @@
 // NPCs: traços sorteados a partir do nome (mesmo nome = mesmo rosto).
 // Jogador: traços da caricatura escolhida (avatars.js).
 import { findAvatar } from './avatars.js';
+import { DEFAULT_APPEARANCE, findEyes, findHair, findSkin } from './options.js';
 
 function hash(str) {
   let h = 2166136261;
@@ -13,6 +14,7 @@ const SKIN = ['#f1c9a5', '#e0ac69', '#c68642', '#8d5524', '#5c3a21', '#d9b8a0', 
 const HAIR = ['#1b1b1b', '#4a2f1b', '#a0522d', '#d8c27a', '#c0c0c0', '#7b2d8e', '#2c7fb8', '#b22222'];
 const BG = ['#2d3a5c', '#4b2e45', '#2f4f3f', '#5a3d1f', '#1f3f4f', '#3f2a5a'];
 const STYLES = ['ralo', 'coque', 'selvagem', 'careca', 'cachos', 'longo', 'topete'];
+const IRIS = ['#6b3f1d', '#6b3f1d', '#1d1612', '#3b7dd8', '#3f9a4f', '#b07a2a', '#8a96a3'];
 
 const MOUTHS = {
   alegre: 'M38 82 Q50 94 62 82',
@@ -32,6 +34,7 @@ export function portraitSvg(name, { mood = 'neutro', genre = '' } = {}) {
       hair: HAIR[(h >>> 3) % HAIR.length],
       bg: BG[(h >>> 6) % BG.length],
       hairStyle: STYLES[(h >>> 9) % STYLES.length],
+      iris: IRIS[(h >>> 29) % IRIS.length],
       nose: 0.8 + ((h >>> 12) % 7) / 10,
       wide: (h >>> 15) % 3 === 0,
       beard: (h >>> 17) % 5 === 0,
@@ -46,9 +49,22 @@ export function portraitSvg(name, { mood = 'neutro', genre = '' } = {}) {
   );
 }
 
-export function avatarSvg(id, { mood = 'alegre' } = {}) {
+// Caricatura do jogador: traços do estilo escolhido + cores da criação de personagem.
+export function avatarSvg(id, { mood = 'alegre', appearance = DEFAULT_APPEARANCE, label } = {}) {
   const a = findAvatar(id);
-  return a ? face(a, mood, a.label) : narratorSvg();
+  if (!a) return narratorSvg();
+  const ap = { ...DEFAULT_APPEARANCE, ...appearance };
+  return face(
+    {
+      ...a,
+      skin: a.skinOverride ?? findSkin(ap.skin)?.hex,
+      hair: a.hairOverride ?? findHair(ap.hair)?.hex,
+      iris: findEyes(ap.eyes)?.hex,
+      feminine: ap.sex === 'mulher',
+    },
+    mood,
+    label ?? a.label,
+  );
 }
 
 function face(t, mood, label) {
@@ -74,8 +90,8 @@ function face(t, mood, label) {
     cachos: '',
     longo: `<path d="M${cx - rx} 52 Q50 24 ${cx + rx} 52 Q50 40 ${cx - rx} 52 Z" fill="${t.hair}"/>`,
     topete: `<path d="M${cx - rx} 48 Q40 14 72 26 Q${cx + rx} 34 ${cx + rx} 48 Q50 38 ${cx - rx} 48 Z" fill="${t.hair}"/>`,
-    bandana: `<path d="M${cx - rx - 2} 48 Q50 22 ${cx + rx + 2} 48 L${cx + rx} 52 Q50 42 ${cx - rx} 52 Z" fill="${t.hair}"/><path d="M${cx + rx} 46 L${cx + rx + 12} 40 L${cx + rx + 10} 54 Z" fill="${t.hair}"/>`,
-    chapeu: `<ellipse cx="50" cy="40" rx="46" ry="8" fill="${t.hair}"/><path d="M30 40 Q32 14 50 14 Q68 14 70 40 Z" fill="${t.hair}"/><rect x="31" y="32" width="38" height="4" fill="#b8860b"/>`,
+    bandana: `<path d="M${cx - rx - 2} 48 Q50 22 ${cx + rx + 2} 48 L${cx + rx} 52 Q50 42 ${cx - rx} 52 Z" fill="#b22222"/><path d="M${cx + rx} 46 L${cx + rx + 12} 40 L${cx + rx + 10} 54 Z" fill="#b22222"/>`,
+    chapeu: `<path d="M${cx - rx} 52 Q${cx - rx} 40 40 40 L60 40 Q${cx + rx} 40 ${cx + rx} 52 Z" fill="${t.hair}"/><ellipse cx="50" cy="40" rx="46" ry="8" fill="#3a2a1a"/><path d="M30 40 Q32 14 50 14 Q68 14 70 40 Z" fill="#3a2a1a"/><rect x="31" y="32" width="38" height="4" fill="#b8860b"/>`,
     antena: `<line x1="50" y1="34" x2="50" y2="14" stroke="${t.hair}" stroke-width="3"/><circle cx="50" cy="12" r="5" fill="#ff4f6d"/><rect x="${cx - rx + 4}" y="40" width="${2 * rx - 8}" height="4" fill="${t.hair}"/>`,
   }[t.hairStyle] ?? '';
 
@@ -84,8 +100,12 @@ function face(t, mood, label) {
   else {
     const left = t.eyepatch
       ? `<ellipse cx="40" cy="60" rx="7" ry="6" fill="#111"/><path d="M${cx - rx} 50 L66 46" stroke="#111" stroke-width="2"/>`
-      : `<ellipse cx="40" cy="60" rx="6" ry="7" fill="#fff"/><circle cx="41" cy="61" r="3.2" fill="#222"/>`;
-    eyes = `${left}<ellipse cx="60" cy="60" rx="6" ry="7" fill="#fff"/><circle cx="61" cy="61" r="3.2" fill="#222"/>`;
+      : eye(40, t.iris);
+    eyes = `${left}${eye(60, t.iris)}`;
+    if (t.feminine) {
+      const lashes = (x) => `<path d="M${x - 6} 55 l-3 -3 M${x - 2} 53 l-1 -4 M${x + 3} 53 l1 -4" stroke="#222" stroke-width="1.6" stroke-linecap="round"/>`;
+      eyes += (t.eyepatch ? '' : lashes(40)) + lashes(60);
+    }
   }
   const glasses = t.glasses && !t.visor
     ? `<circle cx="40" cy="60" r="10" fill="none" stroke="#222" stroke-width="2.5"/><circle cx="60" cy="60" r="10" fill="none" stroke="#222" stroke-width="2.5"/><line x1="50" y1="60" x2="50" y2="60" stroke="#222"/><path d="M48 59 L52 59" stroke="#222" stroke-width="2.5"/>`
@@ -107,9 +127,13 @@ function face(t, mood, label) {
   ${front}${freckles}${scar}
   <path d="${brow}" stroke="#222" stroke-width="2.5" fill="none" stroke-linecap="round"/>
   ${eyes}${glasses}${nose}${beard}${mustache}
-  <path d="${mouth}" stroke="#5a2a2a" stroke-width="2.5" fill="none" stroke-linecap="round"/>
+  <path d="${mouth}" stroke="${t.feminine ? '#a3354a' : '#5a2a2a'}" stroke-width="${t.feminine ? 3.4 : 2.5}" fill="none" stroke-linecap="round"/>
   ${earring}
 </svg>`;
+}
+
+function eye(x, iris = '#6b3f1d') {
+  return `<ellipse cx="${x}" cy="60" rx="6" ry="7" fill="#fff"/><circle cx="${x + 1}" cy="61" r="3.6" fill="${iris}"/><circle cx="${x + 1}" cy="61" r="1.7" fill="#111"/><circle cx="${x + 2.2}" cy="59.6" r="0.9" fill="#fff"/>`;
 }
 
 function narratorSvg() {

@@ -3,8 +3,9 @@ import { randomUUID } from 'node:crypto';
 import { createRng } from './engine/rules.js';
 import { extractJson, normalizeClass, normalizeTurn, normalizeWorld, SchemaError } from './engine/schema.js';
 import { createGame, chooseClass, resolveAction, applyTurn } from './engine/state.js';
-import { GM_SYSTEM, buildWorldPrompt, buildCustomClassPrompt, buildOpeningPrompt, buildTurnPrompt } from './engine/prompts.js';
+import { gmSystem, buildWorldPrompt, buildCustomClassPrompt, buildOpeningPrompt, buildTurnPrompt } from './engine/prompts.js';
 import { findAvatar } from '../public/avatars.js';
+import { DEFAULT_APPEARANCE, describeAppearance, findEyes, findHair, findLanguage, findSex, findSkin } from '../public/options.js';
 
 export class InputError extends Error {}
 
@@ -14,7 +15,13 @@ export function validateHero(input) {
   if (name.length < 1 || name.length > 24) throw new InputError('o nome precisa ter de 1 a 24 letras');
   const avatar = findAvatar(input?.avatar);
   if (!avatar) throw new InputError('escolha uma das caricaturas');
-  return { name, avatar: avatar.id, look: avatar.look };
+  const a = { ...DEFAULT_APPEARANCE, ...(input?.appearance ?? {}) };
+  if (!findSex(a.sex)) throw new InputError('escolha homem ou mulher');
+  if (!findEyes(a.eyes) || !findHair(a.hair) || !findSkin(a.skin)) throw new InputError('cor inválida');
+  const appearance = { sex: a.sex, eyes: a.eyes, hair: a.hair, skin: a.skin };
+  const language = findLanguage(input?.language)?.id ?? 'pt-BR';
+  const desc = describeAppearance(appearance);
+  return { name, avatar: avatar.id, appearance, language, look: `${desc.pt}; ${avatar.look}` };
 }
 
 const INSPIRATIONS = [
@@ -32,11 +39,11 @@ export class GameMaster {
   }
 
   // Pede à IA, e se o formato vier errado, pede de novo explicando o erro.
-  async ask({ kind, user, context, normalize }) {
+  async ask({ kind, user, context, normalize, language = 'pt-BR' }) {
     let prompt = user;
     let lastError;
     for (let attempt = 1; attempt <= this.maxAttempts; attempt++) {
-      const raw = await this.provider.complete({ kind, system: GM_SYSTEM, user: prompt, context });
+      const raw = await this.provider.complete({ kind, system: gmSystem(language), user: prompt, context });
       try {
         return normalize(extractJson(raw));
       } catch (err) {
@@ -53,8 +60,9 @@ export class GameMaster {
   async newGame(heroInput) {
     const hero = validateHero(heroInput);
     const inspiration = this.rng() < 0.8 ? INSPIRATIONS[Math.floor(this.rng() * INSPIRATIONS.length)] : null;
-    const world = await this.ask({ kind: 'world', user: buildWorldPrompt(inspiration, hero), context: { inspiration, hero }, normalize: normalizeWorld });
-    return createGame(world, randomUUID(), hero);
+    const world = await this.ask({ kind: 'world', user: buildWorldPrompt(inspiration, hero), context: { inspiration, hero }, normalize: normalizeWorld, language: hero.language });
+    // salt nova a cada partida: as vozes mudam de uma história para outra
+    return createGame(world, randomUUID(), hero, randomUUID());
   }
 
   // Passo 2: o jogador escolhe uma classe da lista ou inventa a sua; aí a história começa.
@@ -72,16 +80,17 @@ export class GameMaster {
         user: buildCustomClassPrompt(state, wish),
         context: { state, wish },
         normalize: (raw) => normalizeClass(raw) ?? (() => { throw new SchemaError('classe sem nome'); })(),
+        language: state.language,
       });
     }
     chooseClass(state, cls);
-    const turn = await this.ask({ kind: 'turn', user: buildOpeningPrompt(state), context: { state, action: null }, normalize: normalizeTurn });
+    const turn = await this.ask({ kind: 'turn', user: buildOpeningPrompt(state), context: { state, action: null }, normalize: normalizeTurn, language: state.language });
     return applyTurn(state, turn, null);
   }
 
   async act(state, input) {
     const action = resolveAction(state, input, this.rng);
-    const turn = await this.ask({ kind: 'turn', user: buildTurnPrompt(state, action), context: { state, action }, normalize: normalizeTurn });
+    const turn = await this.ask({ kind: 'turn', user: buildTurnPrompt(state, action), context: { state, action }, normalize: normalizeTurn, language: state.language });
     return applyTurn(state, turn, action);
   }
 }
