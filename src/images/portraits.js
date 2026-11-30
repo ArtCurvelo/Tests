@@ -39,6 +39,7 @@ export function createPortraitService({ dir, client, log = () => {}, wait = (ms)
   const queue = [];          // { gameId, slug, prompt, seed }
   const queued = new Set();  // "gameId/slug"
   const failed = new Map();  // "gameId/slug" -> tentativas
+  const lastError = new Map(); // gameId -> mensagem do último erro (para mostrar na tela)
   let running = false;
   let idle = Promise.resolve();
   let ensuring = 0; // chamadas de ensure() ainda montando a fila
@@ -51,7 +52,13 @@ export function createPortraitService({ dir, client, log = () => {}, wait = (ms)
 
   function enqueue(job, front = false) {
     const key = `${job.gameId}/${job.slug}`;
-    if (queued.has(key) || (failed.get(key) ?? 0) >= 3) return;
+    if (queued.has(key)) {
+      // já está na fila: se ficou urgente (ex.: começou a falar), passa para a frente
+      const idx = queue.findIndex((j) => j.gameId === job.gameId && j.slug === job.slug);
+      if (front && idx > 0) queue.unshift(...queue.splice(idx, 1));
+      return;
+    }
+    if ((failed.get(key) ?? 0) >= 3) return;
     queued.add(key);
     front ? queue.unshift(job) : queue.push(job);
   }
@@ -74,10 +81,12 @@ export function createPortraitService({ dir, client, log = () => {}, wait = (ms)
           log(`retrato pronto: ${job.label}`);
         }
         queued.delete(key);
+        lastError.delete(job.gameId);
         if (queue.length) await wait(client.intervalMs);
       } catch (err) {
         if (err instanceof RateLimitError) {
           log(`retratos: ${err.message}`);
+          lastError.set(job.gameId, err.message);
           queue.unshift(job); // tenta o mesmo de novo depois da espera
           await wait(err.retryAfterMs);
           continue;
@@ -85,6 +94,7 @@ export function createPortraitService({ dir, client, log = () => {}, wait = (ms)
         queued.delete(key);
         failed.set(key, (failed.get(key) ?? 0) + 1);
         log(`retrato falhou (${job.label}): ${err.message}`);
+        lastError.set(job.gameId, err.message);
         if (queue.length) await wait(client.intervalMs);
       }
     }
@@ -124,7 +134,9 @@ export function createPortraitService({ dir, client, log = () => {}, wait = (ms)
         jobs.push({ slug: PLAYER_SLUG, label: state.player.name, prompt: playerPrompt(state.player, state.world), seed: seedFor(state.id + state.player.name) });
       }
       const speaker = state.current?.speaker;
-      const met = state.npcs.filter((n) => n.met).sort((a, b) => (b.name === speaker) - (a.name === speaker));
+      // quem já apareceu primeiro (quem fala na frente); os outros do mundo depois,
+      // para já estarem prontos quando entrarem na história
+      const met = [...state.npcs].sort((a, b) => (b.name === speaker) - (a.name === speaker) || Number(b.met) - Number(a.met));
       for (const n of met) jobs.push({ slug: slugFor(n.name), label: n.name, prompt: npcPrompt(n, state.world), seed: seedFor(state.id + n.name) });
       const missing = [];
       for (const j of jobs) if (!(await exists(fileFor(state.id, j.slug)))) missing.push({ ...j, gameId: state.id });
@@ -142,6 +154,6 @@ export function createPortraitService({ dir, client, log = () => {}, wait = (ms)
         if (await exists(fileFor(state.id, p.slug))) ready[p.key] = `/api/games/${state.id}/portraits/${p.slug}.jpg`;
         else if (queued.has(`${state.id}/${p.slug}`)) pending++;
       }
-      return { ready, pending };
+      return { ready, pending, error: lastError.get(state.id) ?? null };
   }
 }

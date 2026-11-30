@@ -1,6 +1,6 @@
 // Valida e normaliza o que a IA devolve. A IA erra formato; o jogo não pode quebrar por isso.
 import { ATTRIBUTES, EFFECT_LIMITS, clamp } from './rules.js';
-import { normalizeGender, normalizeVoiceHint } from './voices.js';
+import { normalizeGender, normalizeVoiceHint, inferGender } from './voices.js';
 
 export class SchemaError extends Error {}
 
@@ -32,6 +32,14 @@ export function extractJson(text) {
   }
 }
 
+// Gênero da IA; se faltar, deduz pelo nome e papel; androides/criaturas podem ficar neutros.
+function genderOf(raw, name) {
+  const g = normalizeGender(raw.gender);
+  if (g !== 'x') return g;
+  if (/\b(robô|robo|androide|android|máquina|ia|ai|criatura|espírito|entidade|drone)\b/i.test(`${raw.role ?? ''} ${raw.portrait ?? ''}`)) return 'x';
+  return inferGender(name, `${raw.role ?? ''} ${raw.portrait ?? ''}`) ?? 'x';
+}
+
 export function normalizeNpc(raw) {
   const name = str(raw?.name, 40);
   if (!name) return null;
@@ -43,7 +51,7 @@ export function normalizeNpc(raw) {
     goal: str(raw.goal, 160),
     secret: str(raw.secret, 200),
     portrait: str(raw.portrait, 300),
-    gender: normalizeGender(raw.gender),
+    gender: genderOf(raw, name),
     voiceHint: normalizeVoiceHint(raw.voice),
   };
 }

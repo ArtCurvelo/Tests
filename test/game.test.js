@@ -217,15 +217,25 @@ test('idioma escolhido vai para as instruções da mestre', async () => {
   }
 });
 
-test('vozes: cada NPC, o jogador e a narradora têm voz; nova partida sorteia outras', async () => {
+test('vozes: narradora, jogador e NPCs nunca dividem a mesma vaga de voz; nova partida embaralha', async () => {
   const a = await start(gm(33));
   const b = await start(gm(33)); // mesmo mundo do mestre falso, partida diferente
   const view = publicView(a);
   assert.ok(view.player.voice && view.narratorVoice);
-  assert.ok(view.npcs.every((n) => n.voice && typeof n.voice.pitch === 'number'));
-  const va = a.npcs.map((n) => n.voice.variant);
-  const vb = b.npcs.map((n) => n.voice.variant);
-  assert.notDeepEqual(va, vb);
+  const all = [a.narratorVoice, a.player.voice, ...a.npcs.map((n) => n.voice)];
+  const keys = all.map((v) => `${v.gender}:${v.slot}`);
+  assert.equal(new Set(keys).size, keys.length);
+  assert.notEqual(a.npcs[0].voice.shift, b.npcs[0].voice.shift);
+});
+
+test('prefeito sem gênero informado pela IA ganha voz masculina', async () => {
+  const master = gm(34);
+  const state = await start(master);
+  master.provider = { name: 'fixo', complete: async () => JSON.stringify({ speaker: 'Bartolomeu Vasques', line: 'Bem-vindo à minha vila.', options: ['a', 'b'], new_npcs: [{ name: 'Bartolomeu Vasques', role: 'prefeito' }] }) };
+  await master.act(state, { choice: 0 });
+  const npc = state.npcs.find((n) => n.name === 'Bartolomeu Vasques');
+  assert.equal(npc.gender, 'm');
+  assert.equal(npc.voice.gender, 'm');
 });
 
 test('save da versão 3 ganha idioma e vozes', async () => {

@@ -1,16 +1,16 @@
 // Estado da partida. O servidor é a autoridade: a IA sugere, o código aplica com limites.
 import { skillCheck, clamp } from './rules.js';
 import { normalizeNpc } from './schema.js';
-import { voiceProfile } from './voices.js';
+import { allocateVoice, inferGender } from './voices.js';
 
 const MAX_NPCS = 12;
 const HISTORY_SIZE = 6;
 const CHRONICLE_SIZE = 40;
 const JOURNAL_SIZE = 500;
 const MAX_ITEMS = 12;
-export const STATE_VERSION = 4;
+export const STATE_VERSION = 5;
 
-const npcVoice = (state, npc) => voiceProfile(`${state.voiceSalt}:${npc.name}`, { gender: npc.gender, ...npc.voiceHint });
+const npcVoice = (state, npc) => allocateVoice(state, npc.name, npc.gender, npc.voiceHint);
 
 // Partida nasce na fase "class": o mundo existe, mas o jogador ainda escolhe quem será nele.
 export function createGame(world, id, hero, voiceSalt = id) {
@@ -20,14 +20,14 @@ export function createGame(world, id, hero, voiceSalt = id) {
     phase: 'class',
     language: hero.language ?? 'pt-BR',
     voiceSalt,
-    narratorVoice: voiceProfile(`${voiceSalt}:narrador`, { gender: voiceSalt.charCodeAt(0) % 2 ? 'f' : 'm' }),
+    narratorVoice: null,
     createdAt: new Date().toISOString(),
     world,
     player: {
       name: hero.name,
       avatar: hero.avatar,
       appearance: hero.appearance,
-      voice: voiceProfile(`${voiceSalt}:jogador`, { gender: hero.appearance?.sex === 'mulher' ? 'f' : hero.appearance?.sex === 'homem' ? 'm' : 'x' }),
+      voice: null,
       look: hero.look,
       className: null,
       concept: null,
@@ -47,6 +47,10 @@ export function createGame(world, id, hero, voiceSalt = id) {
     over: false,
     ending: null,
   };
+  // ordem: narradora, jogador, NPCs — cada um com uma voz diferente
+  state.narratorVoice = allocateVoice(state, 'narrador', voiceSalt.charCodeAt(0) % 2 ? 'f' : 'm');
+  const sex = hero.appearance?.sex;
+  state.player.voice = allocateVoice(state, 'jogador', sex === 'mulher' ? 'f' : sex === 'homem' ? 'm' : 'x');
   for (const n of state.npcs) n.voice = npcVoice(state, n);
   return state;
 }
@@ -218,9 +222,17 @@ export function migrateState(state) {
   // v4: idioma e vozes
   state.language ??= 'pt-BR';
   state.voiceSalt ??= state.id;
-  state.narratorVoice ??= voiceProfile(`${state.voiceSalt}:narrador`, { gender: 'f' });
-  state.player.voice ??= voiceProfile(`${state.voiceSalt}:jogador`, {});
-  for (const n of state.npcs ?? []) n.voice ??= npcVoice(state, { gender: 'x', voiceHint: {}, ...n });
+  // v5: vozes distribuídas sem repetir; gênero deduzido quando faltava
+  if ((state.version ?? 1) < 5) {
+    state.voiceSlots = { m: 0, f: 0, x: 0 };
+    state.narratorVoice = allocateVoice(state, 'narrador', state.narratorVoice?.gender ?? 'f');
+    const sex = state.player.appearance?.sex;
+    state.player.voice = allocateVoice(state, 'jogador', sex === 'mulher' ? 'f' : sex === 'homem' ? 'm' : state.player.voice?.gender ?? 'x');
+    for (const n of state.npcs ?? []) {
+      if (!n.gender || n.gender === 'x') n.gender = inferGender(n.name, `${n.role ?? ''} ${n.portrait ?? ''}`) ?? 'x';
+      n.voice = npcVoice(state, { voiceHint: {}, ...n });
+    }
+  }
   state.version = STATE_VERSION;
   return state;
 }

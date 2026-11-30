@@ -72,7 +72,7 @@ function fakeState(over = {}) {
   };
 }
 
-test('fila: jogador primeiro, depois quem fala; só quem já apareceu; salva no disco', async () => {
+test('fila: jogador primeiro, depois quem fala, depois os outros (até os que ainda não apareceram)', async () => {
   const dir = await mkdtemp(path.join(tmpdir(), 'retratos-'));
   const order = [];
   const client = { intervalMs: 0, generate: async ({ prompt }) => (order.push(prompt), JPEG) };
@@ -80,22 +80,23 @@ test('fila: jogador primeiro, depois quem fala; só quem já apareceu; salva no 
   const state = fakeState();
   await svc.ensure(state);
   await svc.drain();
-  assert.equal(order.length, 3);
+  assert.equal(order.length, 4);
   assert.match(order[0], /eye patch/); // jogador (caricatura Pirata)
-  assert.match(order[1], /\bman\b/);   // Bento, que está falando
-  assert.match(order[2], /woman/);     // Ana
+  assert.match(order[1], /\. man\./);  // Bento, que está falando
+  assert.match(order[2], /woman/);     // Ana (já apareceu)
+  assert.match(order[3], /ghost/);     // Oculto: pintado antes de aparecer
   const files = (await readdir(path.join(dir, state.id))).sort();
-  assert.deepEqual(files, ['ana.jpg', 'bento.jpg', `${PLAYER_SLUG}.jpg`]);
+  assert.deepEqual(files, ['ana.jpg', 'bento.jpg', 'oculto.jpg', `${PLAYER_SLUG}.jpg`]);
   assert.deepEqual(await readFile(path.join(dir, state.id, 'ana.jpg')), JPEG);
   const st = await svc.status(state);
   assert.equal(st.pending, 0);
   assert.equal(st.ready['@player'], `/api/games/${state.id}/portraits/${PLAYER_SLUG}.jpg`);
   assert.equal(st.ready.Ana, `/api/games/${state.id}/portraits/ana.jpg`);
-  assert.equal(st.ready.Oculto, undefined);
+  assert.equal(st.ready.Oculto, undefined); // não aparece na tela antes de ser encontrado
   // pedir de novo não gera de novo
   await svc.ensure(state);
   await svc.drain();
-  assert.equal(order.length, 3);
+  assert.equal(order.length, 4);
   await rm(dir, { recursive: true, force: true });
 });
 
@@ -112,7 +113,7 @@ test('fila: espera o limite e tenta de novo; desiste depois de 3 falhas', async 
     },
   };
   const svc = createPortraitService({ dir, client, wait: async (ms) => waits.push(ms) });
-  const state = fakeState({ player: { name: 'A', avatar: 'pirata', className: null }, npcs: [{ name: 'Ana', met: true }] });
+  const state = fakeState({ player: { name: 'A', avatar: 'pirata', className: null }, npcs: [{ name: 'Ana', met: true }], current: null });
   for (let i = 0; i < 5; i++) {
     await svc.ensure(state);
     await svc.drain();
@@ -128,4 +129,39 @@ test('retrato do jogador usa sexo e cores escolhidos', async () => {
   assert.match(p, /woman with dark brown skin, blond hair and blue eyes/);
   assert.match(p, /wide-brimmed hat/);
   assert.match(p, /Pistoleiro/);
+});
+
+test('fila: quem começa a falar passa na frente, mesmo já estando na fila', async () => {
+  const dir = await mkdtemp(path.join(tmpdir(), 'retratos-'));
+  const order = [];
+  let release;
+  const gate = new Promise((r) => (release = r));
+  const client = { intervalMs: 0, generate: async ({ prompt }) => (order.push(prompt), order.length === 1 && (await gate), JPEG) };
+  const svc = createPortraitService({ dir, client, wait: async () => {} });
+  const state = fakeState({
+    player: { name: 'A', avatar: 'pirata', className: null },
+    npcs: ['Um', 'Dois', 'Tres', 'Quatro'].map((n) => ({ name: n, met: false, portrait: n })),
+    current: null,
+  });
+  await svc.ensure(state); // mundo criado: todos na fila, "Um" já sendo pintado
+  state.current = { speaker: 'Quatro' };
+  state.npcs[3].met = true;
+  await svc.ensure(state); // Quatro começa a falar
+  release();
+  await svc.drain();
+  assert.deepEqual(order.map((p) => p.match(/\. (\w+)\. Setting/)[1]), ['Um', 'Quatro', 'Dois', 'Tres']);
+  const st = await svc.status(state);
+  assert.equal(st.error, null);
+  await rm(dir, { recursive: true, force: true });
+});
+
+test('erro aparece no status para a tela mostrar', async () => {
+  const dir = await mkdtemp(path.join(tmpdir(), 'retratos-'));
+  const client = { intervalMs: 0, generate: async () => { throw new Error('Pollinations respondeu 500'); } };
+  const svc = createPortraitService({ dir, client, wait: async () => {} });
+  const state = fakeState();
+  await svc.ensure(state);
+  await svc.drain();
+  assert.equal((await svc.status(state)).error, 'Pollinations respondeu 500');
+  await rm(dir, { recursive: true, force: true });
 });

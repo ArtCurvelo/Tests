@@ -81,7 +81,7 @@ async function refreshPortraits() {
   if (!game || $('game-screen').hidden) return;
   try {
     const data = await api('GET', `/api/games/${game.id}/portraits`);
-    const changed = JSON.stringify(data.ready) !== JSON.stringify(portraits.ready);
+    const changed = JSON.stringify(data) !== JSON.stringify(portraits);
     portraits = data;
     if (changed) redrawPortraits();
     if (data.pending > 0) portraitTimer = setTimeout(refreshPortraits, 8000);
@@ -103,6 +103,12 @@ function drawSpeaker(animate) {
   const slot = $('portrait');
   const card = el('div', 'portrait-card');
   card.append(c.speaker === 'Narrador' ? face('Narrador') : face(c.speaker, { mood: c.mood }));
+  // aviso enquanto o retrato realista não chega (ou se deu erro)
+  if (c.speaker !== 'Narrador' && portraits.enabled && !portraits.ready[c.speaker]) {
+    const badge = el('span', 'painting', portraits.error ? '⚠ retrato indisponível' : '🎨 pintando retrato…');
+    if (portraits.error) badge.title = portraits.error;
+    card.append(badge);
+  }
   card.append(el('span', 'nameplate', c.speaker === 'Narrador' ? narratorLabel() : c.speaker));
   slot.replaceChildren(card);
   if (animate) {
@@ -313,8 +319,8 @@ async function testVoices() {
     es: ['Bienvenido, viajero. La historia apenas comienza.', 'No deberías estar aquí. Pero ya que estás...'],
   }[lang] ?? [];
   const opts = { lang, volume: settings.volume, speed: settings.speed };
-  const ok = await speak(samples[0], { gender: 'f', pitch: 1, rate: 1, variant: 0 }, opts);
-  if (ok) await speak(samples[1], { gender: 'm', pitch: 0.85, rate: 0.95, variant: 3 }, opts);
+  const ok = await speak(samples[0], { gender: 'f', pitch: 1, rate: 1, slot: 0 }, opts);
+  if (ok) await speak(samples[1], { gender: 'm', pitch: 1, rate: 0.95, slot: 0 }, opts);
   else $('voice-info').textContent = 'Não consegui tocar nenhuma voz neste idioma.';
 }
 
@@ -486,7 +492,7 @@ function voiceOn() {
 
 function speakerVoice(name) {
   if (name === 'Narrador') return game.narratorVoice;
-  return game.npcs.find((n) => n.name === name)?.voice ?? { gender: 'x', pitch: 1, rate: 1, variant: name.length * 31 };
+  return game.npcs.find((n) => n.name === name)?.voice ?? { gender: 'x', pitch: 1, rate: 1, slot: name.length };
 }
 
 // Partes do turno, na ordem em que são lidas: minha ação, narração, fala do NPC.
@@ -805,7 +811,12 @@ function pageSystem(body) {
     row.append(el('kbd', null, k), document.createTextNode(` ${d}`));
     keys.append(row);
   }
-  body.append(list, keys, el('p', 'muted small', 'O jogo salva sozinho a cada turno.'));
+  const art = el('p', 'muted small');
+  const ready = Object.keys(portraits.ready).length;
+  art.textContent = !portraits.enabled
+    ? 'Retratos realistas: desligados (IMAGES=off no .env).'
+    : `Retratos realistas: ${ready} pronto(s), ${portraits.pending} na fila.${portraits.error ? ` Último erro: ${portraits.error}` : ''}`;
+  body.append(list, keys, art, el('p', 'muted small', 'O jogo salva sozinho a cada turno.'));
 }
 
 // ---------- eventos ----------

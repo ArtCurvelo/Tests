@@ -1,13 +1,28 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { voiceProfile, normalizeGender, normalizeVoiceHint } from '../src/engine/voices.js';
-import { guessGender, voiceQuality, pickVoice, voicesForLanguage, splitForSpeech } from '../public/voicepick.js';
+import { voiceProfile, normalizeGender, normalizeVoiceHint, inferGender, allocateVoice } from '../src/engine/voices.js';
+import { guessGender, voiceQuality, pickVoice, voicesForLanguage, splitForSpeech, finalPitch } from '../public/voicepick.js';
 
-test('perfil de voz: mesmo personagem e partida = mesma voz; partida nova = voz nova', () => {
-  const a = voiceProfile('salt1:Ana', { gender: 'f' });
-  assert.deepEqual(a, voiceProfile('salt1:Ana', { gender: 'f' }));
-  assert.notDeepEqual(a, voiceProfile('salt2:Ana', { gender: 'f' }));
-  assert.equal(a.gender, 'f');
+test('distribuição: cada personagem do mesmo gênero ganha um slot diferente; a ordem embaralha por campanha', () => {
+  const s1 = { voiceSalt: 'campanha-1' };
+  const a = allocateVoice(s1, 'Ana', 'f');
+  const b = allocateVoice(s1, 'Bia', 'f');
+  const c = allocateVoice(s1, 'Caio', 'm');
+  assert.deepEqual([a.slot, b.slot, c.slot], [0, 1, 0]);
+  assert.equal(a.shift, b.shift);
+  const s2 = { voiceSalt: 'campanha-2' };
+  assert.notEqual(allocateVoice(s2, 'Ana', 'f').shift, a.shift);
+});
+
+test('gênero deduzido quando a IA não informa', () => {
+  assert.equal(inferGender('Bartolomeu Vasques', 'prefeito da vila'), 'm');
+  assert.equal(inferGender('Maré', 'prefeita'), 'f');
+  assert.equal(inferGender('Dona Celeste', ''), 'f');
+  assert.equal(inferGender('Padre Kovács', ''), 'm');
+  assert.equal(inferGender('Irmã Velka', 'curandeira'), 'f');
+  assert.equal(inferGender('Joana', ''), 'f');
+  assert.equal(inferGender('Tobiah Ferrugem', 'ferreiro endividado'), 'm');
+  assert.equal(inferGender('Xyz', ''), null);
 });
 
 test('perfil de voz: grave é mais grave que aguda, lenta mais lenta que rápida', () => {
@@ -60,17 +75,25 @@ test('idioma: prefere a região exata (pt-BR, não pt-PT)', () => {
   assert.equal(voicesForLanguage(VOICES, 'fr').length, 0);
 });
 
-test('escolhe voz neural do gênero certo, sempre a mesma para o mesmo perfil', () => {
-  const m = pickVoice(VOICES, { gender: 'm', variant: 5 }, 'pt-BR');
-  assert.match(m.name, /Antonio Online/);
-  for (let v = 0; v < 6; v++) {
-    const f = pickVoice(VOICES, { gender: 'f', variant: v }, 'pt-BR');
-    assert.match(f.name, /(Francisca|Thalita) Online/);
-    assert.equal(f, pickVoice(VOICES, { gender: 'f', variant: v }, 'pt-BR'));
+test('vozes únicas: cada slot tem voz diferente; neurais primeiro; depois repete com outro tom', () => {
+  const combos = new Set();
+  const fem = [];
+  for (let slot = 0; slot < 8; slot++) {
+    const { voice, pitchFactor } = pickVoice(VOICES, { gender: 'f', slot, shift: 7 }, 'pt-BR');
+    assert.equal(voice.lang, 'pt-BR');
+    combos.add(`${voice.name}|${pitchFactor}`);
+    fem.push(voice.name);
   }
-  assert.equal(pickVoice(VOICES, { gender: 'f', variant: 0 }, 'fr'), null);
-  // sem voz masculina no idioma: usa outra em vez de ficar mudo
-  assert.ok(pickVoice(VOICES, { gender: 'm', variant: 0 }, 'es'));
+  assert.equal(combos.size, 8, 'nenhum personagem repete voz + tom');
+  assert.match(fem[0], /Online/); // os primeiros pegam as vozes neurais
+  assert.match(fem[1], /Online/);
+  assert.deepEqual(pickVoice(VOICES, { gender: 'f', slot: 2, shift: 7 }, 'pt-BR'), pickVoice(VOICES, { gender: 'f', slot: 2, shift: 7 }, 'pt-BR'));
+  // homem nunca recebe voz de mulher quando existe voz masculina
+  for (let slot = 0; slot < 5; slot++) assert.match(pickVoice(VOICES, { gender: 'm', slot, shift: 3 }, 'pt-BR').voice.name, /Antonio|Daniel/);
+  assert.equal(pickVoice(VOICES, { gender: 'f', slot: 0 }, 'fr'), null);
+  // sem voz masculina no idioma: usa outra, mais grave, em vez de ficar mudo
+  const es = pickVoice(VOICES, { gender: 'm', slot: 0 }, 'es');
+  assert.ok(es.voice && es.pitchFactor < 1);
 });
 
 test('divide texto longo em frases sem perder nada', () => {
@@ -79,4 +102,13 @@ test('divide texto longo em frases sem perder nada', () => {
   assert.equal(parts.join(''), t);
   assert.ok(parts.every((p) => p.length <= 80 || !p.slice(0, -1).match(/[.!?]/)));
   assert.deepEqual(splitForSpeech('Oi'), ['Oi']);
+});
+
+test('mesma voz reaproveitada soa bem diferente, mesmo com dicas opostas da mestre', () => {
+  // vaga 0 com voz "aguda" vs vaga que repete a voz (fator 0.74) também "aguda"
+  const a = finalPitch(1.22, 1);
+  const b = finalPitch(1.22, 0.74);
+  assert.ok(a - b > 0.25, `${a} vs ${b}`);
+  // pior caso: a primeira é grave e a reaproveitada é aguda com fator agudo
+  assert.ok(Math.abs(finalPitch(0.78, 1) - finalPitch(1.22, 1.3)) > 0.25);
 });

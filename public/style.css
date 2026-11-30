@@ -177,6 +177,8 @@ input:focus { border-color: var(--accent); box-shadow: 0 0 0 3px color-mix(in sr
   font-family: var(--font-title); font-weight: bold; color: #fff; letter-spacing: 0.03em; font-size: 0.95rem;
   background: linear-gradient(transparent, #000d 55%); text-shadow: 0 1px 3px #000;
 }
+/* Aviso de retrato sendo pintado */
+.painting { position: absolute; top: 0.5rem; left: 50%; transform: translateX(-50%); white-space: nowrap; font-size: 0.72rem; padding: 0.15rem 0.6rem; border-radius: 99px; background: #000b; color: var(--accent); animation: pulse 1.6s ease-in-out infinite; }
 /* Arte realista: preenche o quadro e aparece suavemente */
 img.real { object-fit: cover; object-position: 50% 20%; animation: fade 0.6s ease-out; background: #111; }
 .hud-avatar img, .entry-face img, .sheet-face img, .person-face img { width: 100%; aspect-ratio: 5 / 6; object-fit: cover; object-position: 50% 20%; display: block; }

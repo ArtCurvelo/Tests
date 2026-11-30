@@ -31,17 +31,43 @@ export function voicesForLanguage(voices, lang) {
   return voices.filter((v) => norm(v.lang).split('-')[0] === base);
 }
 
-// profile: { gender: 'm'|'f'|'x', variant }. Mesma entrada = mesma voz.
+function hash(str) {
+  let h = 2166136261;
+  for (const ch of str) h = Math.imul(h ^ ch.codePointAt(0), 16777619);
+  return h >>> 0;
+}
+
+// Tons usados quando as vozes instaladas acabam: o 2º personagem com a mesma voz fica mais grave, o 3º mais agudo…
+export const PITCH_BANDS = [1, 0.74, 1.3, 0.6, 1.5];
+
+// Ordem das vozes de um gênero nesta campanha: melhores primeiro, embaralhadas pelo shift.
+export function voiceOrder(pool, shift = 0) {
+  return [...pool].sort((a, b) => voiceQuality(b) - voiceQuality(a) || hash(`${shift}:${a.name}`) - hash(`${shift}:${b.name}`));
+}
+
+// profile: { gender, slot, shift }. Cada slot de um gênero recebe uma voz diferente;
+// quando as vozes acabam, repete a voz com outro tom (pitchFactor). Mesma entrada = mesma saída.
 export function pickVoice(voices, profile, lang) {
   const pool = voicesForLanguage(voices, lang);
   if (!pool.length) return null;
-  const best = Math.max(...pool.map(voiceQuality));
-  const top = pool.filter((v) => voiceQuality(v) === best);
-  const byGender = (list) => (profile.gender === 'x' ? list : list.filter((v) => guessGender(v) === profile.gender));
-  // prefere: melhor qualidade + gênero certo; senão qualquer qualidade + gênero certo; senão qualquer uma
-  const candidates = [byGender(top), byGender(pool), top].find((l) => l.length);
-  const sorted = [...candidates].sort((a, b) => a.name.localeCompare(b.name));
-  return sorted[(profile.variant ?? 0) % sorted.length];
+  const g = profile?.gender ?? 'x';
+  let list = g === 'x' ? pool : pool.filter((v) => guessGender(v) === g);
+  let genderFix = 1;
+  if (!list.length) {
+    // não há voz desse gênero no idioma: usa outra e ajusta o tom
+    list = pool;
+    genderFix = g === 'm' ? 0.78 : g === 'f' ? 1.2 : 1;
+  }
+  const ordered = voiceOrder(list, profile?.shift ?? 0);
+  const slot = profile?.slot ?? profile?.variant ?? 0;
+  const round = Math.floor(slot / ordered.length);
+  return { voice: ordered[slot % ordered.length], pitchFactor: PITCH_BANDS[round % PITCH_BANDS.length] * genderFix };
+}
+
+// Tom final: o deslocamento da vaga manda; a dica da mestre (grave/aguda) só ajusta um pouco,
+// para dois personagens com a mesma voz nunca soarem parecidos.
+export function finalPitch(profilePitch = 1, pitchFactor = 1) {
+  return Math.min(2, Math.max(0.1, pitchFactor * (1 + (profilePitch - 1) * 0.4)));
 }
 
 // Divide o texto em frases curtas (o Chrome corta falas longas no meio).
