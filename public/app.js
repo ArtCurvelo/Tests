@@ -19,6 +19,8 @@ let busy = false;
 let chosenAvatar = null;
 let menuTab = null;
 let journalCache = null; // { turn, entries }
+let portraits = { ready: {}, pending: 0 }; // retratos realistas já gerados (nome -> url)
+let portraitTimer = null;
 
 // ---------- utilidades ----------
 
@@ -45,6 +47,62 @@ function svgEl(svg, cls) {
   const e = el('div', cls);
   e.innerHTML = svg; // SVG gerado pelo nosso código, nomes escapados
   return e;
+}
+
+// Retrato de alguém: arte realista se já existir, senão a caricatura.
+// key: nome do NPC, ou '@player' para o jogador.
+function face(key, { mood, avatar } = {}) {
+  const url = portraits.ready[key];
+  if (url) {
+    const img = el('img', 'real');
+    img.src = url;
+    img.alt = key === '@player' ? game.player.name : key;
+    img.loading = 'lazy';
+    return img;
+  }
+  const holder = el('div', 'svg-face');
+  holder.innerHTML = key === '@player' ? avatarSvg(avatar ?? game.player.avatar, { mood }) : portraitSvg(key, { mood, genre: game?.genre });
+  return holder;
+}
+
+function playerMood() {
+  return game.player.hp <= game.player.hp_max / 3 ? 'assustado' : 'alegre';
+}
+
+async function refreshPortraits() {
+  clearTimeout(portraitTimer);
+  if (!game || $('game-screen').hidden) return;
+  try {
+    const data = await api('GET', `/api/games/${game.id}/portraits`);
+    const changed = JSON.stringify(data.ready) !== JSON.stringify(portraits.ready);
+    portraits = data;
+    if (changed) redrawPortraits();
+    if (data.pending > 0) portraitTimer = setTimeout(refreshPortraits, 8000);
+  } catch {
+    portraitTimer = setTimeout(refreshPortraits, 15000);
+  }
+}
+
+// Atualiza só as imagens (sem reiniciar a digitação do texto).
+function redrawPortraits() {
+  if (!game?.current) return;
+  drawSpeaker(false);
+  $('hud-avatar').replaceChildren(face('@player', { mood: playerMood() }));
+  if (menuTab && ['people', 'character', 'journal'].includes(menuTab)) openMenu(menuTab);
+}
+
+function drawSpeaker(animate) {
+  const c = game.current;
+  const slot = $('portrait');
+  const card = el('div', 'portrait-card');
+  card.append(c.speaker === 'Narrador' ? face('Narrador') : face(c.speaker, { mood: c.mood }));
+  card.append(el('span', 'nameplate', c.speaker === 'Narrador' ? 'Narradora' : c.speaker));
+  slot.replaceChildren(card);
+  if (animate) {
+    slot.classList.remove('enter');
+    void slot.offsetWidth;
+    slot.classList.add('enter');
+  }
 }
 
 function signed(v) {
@@ -90,6 +148,7 @@ function itemIcon(name) {
 // ---------- título ----------
 
 function showTitle() {
+  clearTimeout(portraitTimer);
   closeMenu();
   showScreen('title-screen');
   document.body.dataset.genre = 'fantasy';
@@ -103,6 +162,7 @@ async function continueGame() {
   try {
     game = await api('GET', `/api/games/${id}`);
     journalCache = null;
+    portraits = { ready: {}, pending: 0 };
     setBusy(false);
     route();
   } catch (err) {
@@ -148,6 +208,7 @@ async function createWorld(e) {
     game = await api('POST', '/api/games', { name, avatar: chosenAvatar });
     localStorage.setItem(LAST_KEY, game.id);
     journalCache = null;
+    portraits = { ready: {}, pending: 0 };
     setBusy(false);
     route();
   } catch (err) {
@@ -197,6 +258,7 @@ function route() {
 function showGame() {
   showScreen('game-screen');
   render(null);
+  refreshPortraits();
 }
 
 async function act(input) {
@@ -207,6 +269,7 @@ async function act(input) {
     game = await api('POST', `/api/games/${game.id}/act`, input);
     setBusy(false);
     render(before);
+    refreshPortraits();
   } catch (err) {
     setBusy(false);
     $('game-status').textContent = `Não deu: ${err.message}`;
@@ -220,7 +283,7 @@ function render(before) {
   document.body.dataset.genre = genreClass(g.genre);
 
   // HUD
-  $('hud-avatar').innerHTML = avatarSvg(p.avatar, { mood: p.hp <= p.hp_max / 3 ? 'assustado' : 'alegre' });
+  $('hud-avatar').replaceChildren(face('@player', { mood: playerMood() }));
   $('hud-name').textContent = p.name;
   $('hud-class').textContent = p.className ?? '';
   $('hp-bar').style.width = `${(p.hp / p.hp_max) * 100}%`;
@@ -233,11 +296,7 @@ function render(before) {
   document.querySelector('.hud-buttons [data-tab="inventory"] span').textContent = `Itens (${p.items.length})`;
 
   // Retrato sobe a cada fala nova
-  const slot = $('portrait');
-  slot.innerHTML = portraitSvg(c.speaker, { mood: c.mood, genre: g.genre });
-  slot.classList.remove('enter');
-  void slot.offsetWidth;
-  slot.classList.add('enter');
+  drawSpeaker(true);
 
   $('speaker').textContent = c.speaker;
   $('mood').textContent = c.speaker === 'Narrador' ? '' : c.mood;
@@ -411,7 +470,9 @@ function journalEntry(e) {
   if (e.narration) li.append(el('p', 'entry-narration', e.narration));
   if (e.line) {
     const q = el('div', 'entry-line');
-    q.append(svgEl(portraitSvg(e.speaker, { mood: e.mood, genre: game.genre }), 'entry-face'));
+    const f = el('div', 'entry-face');
+    f.append(face(e.speaker, { mood: e.mood }));
+    q.append(f);
     const t = el('p');
     t.append(el('strong', null, `${e.speaker}: `), document.createTextNode(`“${e.line}”`));
     q.append(t);
@@ -481,7 +542,9 @@ function attributeBars(attrs, hp) {
 function pageCharacter(body) {
   const p = game.player;
   const sheet = el('div', 'sheet');
-  sheet.append(svgEl(avatarSvg(p.avatar, { mood: p.hp <= p.hp_max / 3 ? 'assustado' : 'alegre' }), 'sheet-face'));
+  const sf = el('div', 'sheet-face');
+  sf.append(face('@player', { mood: playerMood() }));
+  sheet.append(sf);
   const info = el('div', 'sheet-info');
   info.append(el('h3', null, p.name), el('p', 'sheet-class', p.className ?? ''), el('p', null, p.concept ?? ''));
   const hp = el('div', 'hp big');
@@ -496,10 +559,13 @@ function pageCharacter(body) {
 
 function pagePeople(body) {
   if (!game.npcs.length) return body.append(el('p', 'muted', 'Você ainda não conheceu ninguém.'));
+  if (portraits.pending) body.append(el('p', 'muted small', `Pintando ${portraits.pending} retrato(s)… eles aparecem sozinhos quando ficarem prontos.`));
   const list = el('div', 'people');
   for (const n of [...game.npcs].sort((a, b) => (b.lastSeenTurn ?? 0) - (a.lastSeenTurn ?? 0))) {
     const card = el('article', 'person');
-    card.append(svgEl(portraitSvg(n.name, { genre: game.genre }), 'person-face'));
+    const pf = el('div', 'person-face');
+    pf.append(face(n.name));
+    card.append(pf);
     const info = el('div');
     info.append(el('h3', null, n.name), el('p', 'role', n.role));
     if (n.appearance) info.append(el('p', null, `Aparência: ${n.appearance}`));

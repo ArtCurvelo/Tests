@@ -20,7 +20,8 @@ export const WORLD_SCHEMA = `{
   "opening_location": "nome do primeiro lugar",
   "factions": [{"name": "...", "desire": "..."}],
   "classes": [{"name": "nome da classe neste mundo", "description": "1 frase: o que ela faz e por que importa aqui", "attributes": {"forca": 0, "agilidade": 0, "mente": 0, "carisma": 0}, "hp_max": 10}],
-  "npcs": [{"name": "...", "role": "...", "personality": "...", "appearance": "...", "goal": "...", "secret": "..."}]
+  "art_style": "in ENGLISH, for an image generator: visual style of this world (era, palette, lighting, mood)",
+  "npcs": [{"name": "...", "role": "...", "personality": "...", "appearance": "...", "goal": "...", "secret": "...", "portrait": "in ENGLISH, for a portrait painter: age, gender, skin tone, hair, face, clothing, expression, one striking detail"}]
 }`;
 
 export const TURN_SCHEMA = `{
@@ -29,7 +30,7 @@ export const TURN_SCHEMA = `{
   "mood": "uma palavra: calmo, irritado, assustado, alegre, desconfiado, triste, ameaçador...",
   "line": "fala do NPC em primeira pessoa (vazio se speaker for Narrador)",
   "options": [{"text": "o que o jogador pode fazer", "check": null}, {"text": "ação arriscada", "check": {"attribute": "agilidade", "dc": 12}}],
-  "new_npcs": [],
+  "new_npcs": [{"name": "só se surgir alguém novo e importante", "role": "...", "personality": "...", "appearance": "...", "goal": "...", "secret": "...", "portrait": "in ENGLISH: age, gender, skin tone, hair, face, clothing, expression"}],
   "effects": {"hp": 0, "gold": 0, "add_items": [{"name": "item ganho", "description": "1 frase: como é e para que serve"}], "remove_items": ["nome exato de item perdido ou usado"]},
   "location": "lugar atual",
   "memory": "1 frase resumindo o que aconteceu neste turno, para a crônica",

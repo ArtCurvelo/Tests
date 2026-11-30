@@ -85,6 +85,12 @@ export function createMockProvider({ seed = 42 } = {}) {
       appearance: pick(rng, ['cicatriz no queixo', 'olhos de cores diferentes', 'roupas remendadas', 'sorriso fácil demais']),
       goal: pick(rng, ['pagar uma dívida antiga', 'fugir da cidade', 'vingar alguém', 'descobrir a verdade']),
       secret: pick(rng, ['trabalha para o inimigo', 'conhece o passado do jogador', 'está doente', 'roubou algo valioso']),
+      portrait: pick(rng, [
+        'weathered woman in her fifties, grey braided hair, deep-set eyes, patched wool cloak, wary half smile',
+        'young man, dark curly hair, scar on the chin, soot-stained leather apron, nervous eyes',
+        'elderly person with milky white eyes, long silver beard, hooded robe, calm unsettling smile',
+        'tall woman in her thirties, sharp cheekbones, black feathered collar, cold confident gaze',
+      ]),
     }));
     return {
       title: pick(rng, t.titles),
@@ -94,6 +100,7 @@ export function createMockProvider({ seed = 42 } = {}) {
       central_conflict: 'Quem apagou o que desapareceu, e por quê?',
       opening_location: t.places[0],
       factions: [{ name: 'Os Silenciosos', desire: 'que ninguém faça perguntas' }],
+      art_style: t.genre === 'cyberpunk' ? 'neon-lit rainy megacity, teal and magenta, gritty' : t.genre === 'faroeste espacial' ? 'dusty frontier outpost under two moons, warm orange light' : 'foggy medieval village, muted colors, candlelight',
       classes: t.classes.map(([name, description, attributes, hp_max]) => ({ name, description, attributes, hp_max })),
       npcs,
       _places: t.places,

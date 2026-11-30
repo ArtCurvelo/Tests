@@ -8,13 +8,16 @@ import { GameMaster } from '../src/game.js';
 import { createStore } from '../src/store.js';
 import { createMockProvider } from '../src/providers/mock.js';
 import { createRng } from '../src/engine/rules.js';
+import { createPortraitService } from '../src/images/portraits.js';
 
-let server, base, dir;
+let server, base, dir, portraits;
 
 before(async () => {
   dir = await mkdtemp(path.join(tmpdir(), 'mestre-'));
   const gm = new GameMaster({ provider: createMockProvider({ seed: 11 }), rng: createRng(11) });
-  server = createServer({ gm, store: createStore(dir), log: () => {} });
+  const fakeClient = { intervalMs: 0, generate: async () => Buffer.from([0xff, 0xd8, 0xff, 9]) };
+  portraits = createPortraitService({ dir: path.join(dir, 'portraits'), client: fakeClient, wait: async () => {} });
+  server = createServer({ gm, store: createStore(dir), portraits, log: () => {} });
   await new Promise((r) => server.listen(0, '127.0.0.1', r));
   base = `http://127.0.0.1:${server.address().port}`;
 });
@@ -70,4 +73,20 @@ test('serve a página e bloqueia arquivos fora de public/', async () => {
   assert.match(await page.text(), /Mestre IA/);
   const sneaky = await fetch(base + '/..%2Fpackage.json');
   assert.notEqual(sneaky.status, 200);
+});
+
+test('retratos: gerados depois da classe, listados e servidos como imagem', async () => {
+  const game = await (await post('/api/games', HERO)).json();
+  await post(`/api/games/${game.id}/class`, { choice: 0 });
+  await portraits.drain();
+  const st = await (await fetch(`${base}/api/games/${game.id}/portraits`)).json();
+  assert.equal(st.enabled, true);
+  assert.ok(st.ready['@player'], 'retrato do jogador pronto');
+  const npcUrls = Object.keys(st.ready).filter((k) => k !== '@player');
+  assert.ok(npcUrls.length >= 1, 'retrato de pelo menos um NPC');
+  const img = await fetch(base + st.ready['@player']);
+  assert.equal(img.status, 200);
+  assert.equal(img.headers.get('content-type'), 'image/jpeg');
+  assert.equal((await fetch(`${base}/api/games/${game.id}/portraits/nao-existe.jpg`)).status, 404);
+  assert.equal((await fetch(`${base}/api/games/${game.id}/portraits/..%2F..%2Fx.jpg`)).status, 404);
 });

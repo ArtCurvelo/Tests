@@ -135,7 +135,20 @@ input:focus { border-color: var(--accent); box-shadow: 0 0 0 3px color-mix(in sr
    e só o texto da história rola (com barra visível, dá para arrastar sem a rodinha do mouse). */
 .scene { width: 100%; height: 100%; justify-content: flex-end; max-width: 1000px; margin-inline: auto; padding: 1rem 1.25rem 1.25rem; display: flex; flex-direction: column; min-height: 0; }
 .portrait-slot { width: 190px; flex-shrink: 0; margin: 0 0 -1px 1.5rem; filter: drop-shadow(0 10px 24px #000); }
-.portrait-slot svg { width: 100%; border-radius: 14px 14px 0 0; border: 2px solid var(--accent); border-bottom: 0; display: block; }
+.portrait-card { position: relative; aspect-ratio: 5 / 6; border-radius: 14px 14px 0 0; border: 2px solid var(--accent); border-bottom: 0; overflow: hidden; background: #000; }
+.portrait-card .svg-face, .portrait-card svg, .portrait-card img { width: 100%; height: 100%; display: block; }
+.nameplate {
+  position: absolute; left: 0; right: 0; bottom: 0; padding: 1.6rem 0.5rem 0.4rem; text-align: center;
+  font-family: var(--font-title); font-weight: bold; color: #fff; letter-spacing: 0.03em; font-size: 0.95rem;
+  background: linear-gradient(transparent, #000d 55%); text-shadow: 0 1px 3px #000;
+}
+/* Arte realista: preenche o quadro e aparece suavemente */
+img.real { object-fit: cover; object-position: 50% 20%; animation: fade 0.6s ease-out; background: #111; }
+.hud-avatar img, .entry-face img, .sheet-face img, .person-face img { width: 100%; aspect-ratio: 5 / 6; object-fit: cover; object-position: 50% 20%; display: block; }
+.hud-avatar img { width: 44px; height: 53px; border-radius: 8px; border: 2px solid var(--accent); }
+.entry-face img { width: 38px; border-radius: 6px; }
+.sheet-face img { border-radius: 12px; border: 3px solid var(--book-edge); }
+.person-face img { border-radius: 8px; }
 .portrait-slot.enter { animation: rise 0.45s ease-out; }
 @keyframes rise { from { transform: translateY(40px); opacity: 0; } to { transform: none; opacity: 1; } }
 
@@ -170,6 +183,7 @@ input:focus { border-color: var(--accent); box-shadow: 0 0 0 3px color-mix(in sr
   padding: 0.5rem 1rem 0.5rem 0.5rem; border-radius: var(--radius); background: #000b; animation: rise 0.3s ease-out; z-index: 1;
 }
 .dice .die { width: 2.4rem; height: 2.4rem; display: grid; place-items: center; font-size: 1.2rem; font-weight: bold; border-radius: 8px; transform: rotate(-8deg); }
+.dice[hidden] { display: none; }
 .dice.ok { border: 2px solid var(--ok); color: var(--ok); }
 .dice.ok .die { background: var(--ok); color: #04160b; }
 .dice.fail { border: 2px solid var(--fail); color: var(--fail); }
@@ -282,8 +296,8 @@ body[data-genre='cyber'] .badge.bad { color: var(--fail); }
 /* ===== Telas baixas (notebook, zoom do Windows): retrato ao lado do diálogo ===== */
 @media (max-height: 820px) and (min-width: 861px) {
   .scene { flex-direction: row; align-items: flex-end; justify-content: flex-start; gap: 1rem; padding: 0.8rem 1.25rem; }
-  .portrait-slot { width: 150px; margin: 0 0 0.2rem 0; }
-  .portrait-slot svg { border-radius: 14px; border-bottom: 2px solid var(--accent); }
+  .portrait-slot { width: 200px; margin: 0 0 0.2rem 0; }
+  .portrait-card { border-radius: 14px; border-bottom: 2px solid var(--accent); }
   .dialogue { flex: 1; max-height: 100%; }
   .options { margin-top: 0.6rem; gap: 0.35rem; }
   .option { padding: 0.45rem 0.9rem; }
@@ -293,8 +307,8 @@ body[data-genre='cyber'] .badge.bad { color: var(--fail); }
   .avatar-grid { grid-template-columns: repeat(8, 104px); }
   .book { height: 100%; }
   /* dado e avisos vão para a coluna livre acima do retrato */
-  .dice { left: 1.25rem; right: auto; top: 0.8rem; width: 150px; flex-direction: column; align-items: flex-start; gap: 0.3rem; padding: 0.6rem; font-size: 0.85rem; }
-  .toasts { left: 1.25rem; right: auto; top: 9rem; justify-items: start; max-width: 150px; }
+  .dice { left: 1.25rem; right: auto; top: 0.8rem; width: 200px; flex-direction: column; align-items: flex-start; gap: 0.3rem; padding: 0.6rem; font-size: 0.85rem; }
+  .toasts { left: 1.25rem; right: auto; top: 9rem; justify-items: start; max-width: 200px; }
   .toast { font-size: 0.8rem; }
 }
 

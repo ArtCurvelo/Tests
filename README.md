@@ -45,6 +45,16 @@ Copie `.env.example` para `.env` e escolha:
 
 O `.env` não vai para o git.
 
+## Retratos realistas
+
+Cada personagem (você e os NPCs) ganha um retrato gerado pelo [Pollinations](https://pollinations.ai).
+Eles são feitos em segundo plano: a caricatura aparece primeiro e a arte entra sozinha quando fica pronta.
+As imagens ficam salvas em `data/portraits/`, então cada uma só é gerada uma vez.
+
+- Sem chave: grátis, uma imagem a cada ~45 s, com uma marquinha no canto.
+- Com chave grátis de enter.pollinations.ai em `POLLINATIONS_KEY` no `.env`: mais rápido e sem marca.
+- `IMAGES=off` no `.env` desliga e deixa só as caricaturas.
+
 ## Testes
 
 ```bash
@@ -67,5 +77,7 @@ npm test
 
 ## Status
 
-- Mestre falso: validado (34 testes automáticos + jogo aberto no navegador, sem erros no console).
-- Gemini e Ollama: implementados e testados só com respostas simuladas; ainda não testados com a IA real.
+- Mestre falso: validado (42 testes automáticos + jogo aberto no navegador, sem erros no console).
+- Gemini: funcionando com a IA real (testado pelo Arthur no PC).
+- Ollama: implementado, testado só com respostas simuladas.
+- Retratos: testados com um Pollinations simulado; a chamada real ao Pollinations ainda não foi validada.

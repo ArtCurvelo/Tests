@@ -41,6 +41,7 @@ export function normalizeNpc(raw) {
     appearance: str(raw.appearance, 160),
     goal: str(raw.goal, 160),
     secret: str(raw.secret, 200),
+    portrait: str(raw.portrait, 300),
   };
 }
 
@@ -88,6 +89,7 @@ export function normalizeWorld(raw) {
     premise,
     central_conflict: str(raw.central_conflict, 300),
     opening_location: str(raw.opening_location, 80, 'Lugar desconhecido'),
+    art_style: str(raw.art_style, 200),
     factions: list(raw.factions)
       .map((f) => ({ name: str(f?.name, 60), desire: str(f?.desire, 160) }))
       .filter((f) => f.name)
