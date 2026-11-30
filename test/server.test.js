@@ -18,6 +18,7 @@ before(async () => {
   const fakeClient = { intervalMs: 0, generate: async () => Buffer.from([0xff, 0xd8, 0xff, 9]) };
   portraits = createPortraitService({ dir: path.join(dir, 'portraits'), client: fakeClient, wait: async () => {} });
   server = createServer({ gm, store: createStore(dir), portraits, log: () => {} });
+  server.__gm = gm;
   await new Promise((r) => server.listen(0, '127.0.0.1', r));
   base = `http://127.0.0.1:${server.address().port}`;
 });
@@ -89,4 +90,22 @@ test('retratos: gerados depois da classe, listados e servidos como imagem', asyn
   assert.equal(img.headers.get('content-type'), 'image/jpeg');
   assert.equal((await fetch(`${base}/api/games/${game.id}/portraits/nao-existe.jpg`)).status, 404);
   assert.equal((await fetch(`${base}/api/games/${game.id}/portraits/..%2F..%2Fx.jpg`)).status, 404);
+});
+
+test('IA sobrecarregada: responde 503 com mensagem amigável e a partida continua salva', async () => {
+  const { ProviderBusyError } = await import('../src/providers/errors.js');
+  const game = await (await post('/api/games', HERO)).json();
+  await post(`/api/games/${game.id}/class`, { choice: 0 });
+  const gmRef = server.__gm;
+  const real = gmRef.provider;
+  gmRef.provider = { name: 'ocupado', complete: async () => { throw new ProviderBusyError('Gemini respondeu 503'); } };
+  const res = await post(`/api/games/${game.id}/act`, { choice: 0 });
+  assert.equal(res.status, 503);
+  const body = await res.json();
+  assert.equal(body.busy, true);
+  assert.match(body.error, /sobrecarregada/);
+  gmRef.provider = real;
+  const again = await post(`/api/games/${game.id}/act`, { choice: 0 });
+  assert.equal(again.status, 200);
+  assert.equal((await again.json()).turn, 2);
 });

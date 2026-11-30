@@ -45,6 +45,10 @@ Copie `.env.example` para `.env` e escolha:
 
 O `.env` não vai para o git.
 
+Se o Gemini estiver sobrecarregado (erro 503) ou no limite (429), o jogo espera e tenta de novo
+sozinho, até 3 vezes. Opcional: `GEMINI_FALLBACK_MODEL=` com o nome de outro modelo do AI Studio,
+usado quando o principal continua ocupado.
+
 ## Configurações e vozes
 
 Na tela inicial (e no menu do jogo, aba Sistema) ficam as **Configurações**:
@@ -89,7 +93,7 @@ npm test
 
 ## Status
 
-- Mestre falso: validado (54 testes automáticos + jogo aberto no navegador, sem erros no console).
+- Mestre falso: validado (63 testes automáticos + jogo aberto no navegador, sem erros no console).
 - Gemini: funcionando com a IA real (testado pelo Arthur no PC).
 - Ollama: implementado, testado só com respostas simuladas.
 - Retratos: funcionando no PC do Arthur.

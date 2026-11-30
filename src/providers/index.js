@@ -9,7 +9,7 @@ export function createProvider(env = process.env) {
     case 'mock':
       return createMockProvider({ seed: env.MOCK_SEED ? Number(env.MOCK_SEED) : Date.now() });
     case 'gemini':
-      return createGeminiProvider({ apiKey: env.GEMINI_API_KEY, model: env.GEMINI_MODEL || undefined });
+      return createGeminiProvider({ apiKey: env.GEMINI_API_KEY, model: env.GEMINI_MODEL || undefined, fallbackModel: env.GEMINI_FALLBACK_MODEL || '', log: console.log });
     case 'ollama':
       return createOllamaProvider({ url: env.OLLAMA_URL || undefined, model: env.OLLAMA_MODEL || undefined });
     default:

@@ -122,8 +122,18 @@ function signed(v) {
   return `${v >= 0 ? '+' : '−'}${Math.abs(v)}`;
 }
 
+let slowTimer = null;
 function setBusy(on, message = '') {
   busy = on;
+  clearTimeout(slowTimer);
+  if (on) {
+    // o servidor tenta de novo sozinho quando a IA está sobrecarregada; avisa se demorar
+    slowTimer = setTimeout(() => {
+      for (const id of ['game-status', 'title-status', 'create-status', 'class-status']) {
+        $(id).textContent = `${message} A IA está demorando, tentando de novo…`;
+      }
+    }, 9000);
+  }
   document.body.classList.toggle('busy', on);
   for (const b of document.querySelectorAll('.screen:not([hidden]) button, .screen:not([hidden]) input')) b.disabled = on;
   for (const id of ['game-status', 'title-status', 'create-status', 'class-status']) $(id).textContent = message;

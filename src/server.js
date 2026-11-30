@@ -9,6 +9,7 @@ import { createProvider } from './providers/index.js';
 import { publicView, journalView } from './engine/state.js';
 import { createPollinationsClient } from './images/pollinations.js';
 import { createPortraitService, SLUG_RE } from './images/portraits.js';
+import { ProviderBusyError } from './providers/errors.js';
 
 const ROOT = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
 const PUBLIC = path.join(ROOT, 'public');
@@ -116,6 +117,10 @@ export function createServer({ gm, store, portraits = null, log = console.log })
       return serveStatic(req, res);
     } catch (err) {
       if (err instanceof InputError) return send(res, 400, { error: err.message });
+      if (err instanceof ProviderBusyError) {
+        log(`IA ocupada: ${err.detail}`);
+        return send(res, 503, { error: err.message, busy: true });
+      }
       log(`erro: ${err.message}`);
       send(res, err.status ?? 502, { error: err.status ? err.message : `a mestre travou: ${err.message}` });
     }
