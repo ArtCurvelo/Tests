@@ -19,7 +19,7 @@ export const WORLD_SCHEMA = `{
   "central_conflict": "1 frase",
   "opening_location": "nome do primeiro lugar",
   "factions": [{"name": "...", "desire": "..."}],
-  "player": {"name": "...", "concept": "quem é o personagem do jogador", "attributes": {"forca": 0, "agilidade": 0, "mente": 0, "carisma": 0}, "hp_max": 10},
+  "classes": [{"name": "nome da classe neste mundo", "description": "1 frase: o que ela faz e por que importa aqui", "attributes": {"forca": 0, "agilidade": 0, "mente": 0, "carisma": 0}, "hp_max": 10}],
   "npcs": [{"name": "...", "role": "...", "personality": "...", "appearance": "...", "goal": "...", "secret": "..."}]
 }`;
 
@@ -36,12 +36,26 @@ export const TURN_SCHEMA = `{
   "game_over": false
 }`;
 
-export function buildWorldPrompt(inspiration) {
+export const CLASS_SCHEMA = `{"name": "...", "description": "...", "attributes": {"forca": 0, "agilidade": 0, "mente": 0, "carisma": 0}, "hp_max": 10}`;
+
+export function buildWorldPrompt(inspiration, hero) {
   return `Crie um mundo novo e original para uma partida curta de RPG.
 ${inspiration ? `Inspiração sorteada (use livremente): ${inspiration}.` : 'Escolha você o gênero, surpreenda.'}
-Regras: 3 a 5 NPCs marcantes; atributos do jogador entre -1 e 3 somando no máximo 4.
+O jogador se chama ${hero.name} (aparência: ${hero.look}). Ele ainda vai escolher sua classe, então NÃO defina o papel dele.
+Regras: 3 a 5 NPCs marcantes; 4 classes que façam sentido NESTE mundo (nada genérico), bem diferentes entre si,
+cada uma com atributos entre -1 e 3 somando no máximo 4, e hp_max entre 6 (frágil) e 14 (resistente).
 Formato exato:
 ${WORLD_SCHEMA}`;
+}
+
+export function buildCustomClassPrompt(state, wish) {
+  return `${worldBible(state)}
+
+O jogador quer inventar a própria classe: "${wish}".
+Transforme isso em uma classe que faça sentido neste mundo, com o nome no estilo do mundo.
+Seja justo: atributos entre -1 e 3 somando no máximo 4; hp_max entre 6 e 14. Pontos fortes exigem fraquezas.
+Formato exato:
+${CLASS_SCHEMA}`;
 }
 
 export function buildOpeningPrompt(state) {
@@ -82,6 +96,7 @@ ${TURN_SCHEMA}`;
 function worldBible(state) {
   const w = state.world;
   const p = state.player;
+  const who = p.concept ? `${p.name}, ${p.concept}` : `${p.name} (classe ainda não escolhida)`;
   const npcs = state.npcs
     .map((n) => `- ${n.name} (${n.role}): ${n.personality}. Quer: ${n.goal || '?'}. Segredo: ${n.secret || 'nenhum'}.${n.met ? ' [já conhece o jogador]' : ''}`)
     .join('\n');
@@ -93,7 +108,7 @@ Facções: ${w.factions.map((f) => `${f.name} (quer ${f.desire})`).join('; ') ||
 NPCs:
 ${npcs}
 
-JOGADOR: ${p.name}, ${p.concept}. Vida ${p.hp}/${p.hp_max}, ouro ${p.gold}, itens: ${p.items.join(', ') || 'nenhum'}.
+JOGADOR: ${who}. Aparência: ${p.look || 'comum'}. Vida ${p.hp}/${p.hp_max}, ouro ${p.gold}, itens: ${p.items.join(', ') || 'nenhum'}.
 Lugar atual: ${state.location}. Turno ${state.turn}.
 
 CRÔNICA:

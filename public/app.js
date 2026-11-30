@@ -1,4 +1,5 @@
-import { portraitSvg } from './portrait.js';
+import { portraitSvg, avatarSvg } from './portrait.js';
+import { AVATARS } from './avatars.js';
 
 const $ = (id) => document.getElementById(id);
 const LABELS = { forca: 'Força', agilidade: 'Agilidade', mente: 'Mente', carisma: 'Carisma' };
@@ -6,6 +7,8 @@ const LAST_KEY = 'mestre-ia:last-game';
 
 let game = null;
 let busy = false;
+let chosenAvatar = null;
+const SCREENS = ['title-screen', 'create-screen', 'class-screen', 'game-screen'];
 
 async function api(method, url, body) {
   const res = await fetch(url, {
@@ -21,22 +24,102 @@ async function api(method, url, body) {
 function setBusy(on, message = '') {
   busy = on;
   document.body.classList.toggle('busy', on);
-  for (const b of document.querySelectorAll('#options button, #free-form button, #btn-new')) b.disabled = on;
-  $('game-status').textContent = message;
-  $('title-status').textContent = message;
+  for (const b of document.querySelectorAll('button, input')) b.disabled = on;
+  for (const id of ['game-status', 'title-status', 'create-status', 'class-status']) $(id).textContent = message;
 }
 
-async function newGame() {
+function showScreen(id) {
+  for (const s of SCREENS) $(s).hidden = s !== id;
+}
+
+// Tela de criação: caricaturas + nome
+function showCreate() {
+  showScreen('create-screen');
+  const grid = $('avatar-grid');
+  grid.replaceChildren(
+    ...AVATARS.map((a) => {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'avatar-option';
+      b.setAttribute('role', 'radio');
+      b.setAttribute('aria-checked', String(a.id === chosenAvatar));
+      b.innerHTML = avatarSvg(a.id);
+      const label = document.createElement('span');
+      label.textContent = a.label;
+      b.append(label);
+      b.addEventListener('click', () => {
+        chosenAvatar = a.id;
+        for (const el of grid.children) el.setAttribute('aria-checked', 'false');
+        b.setAttribute('aria-checked', 'true');
+        $('hero-name').focus();
+      });
+      return b;
+    }),
+  );
+}
+
+async function createWorld(e) {
+  e.preventDefault();
+  const name = $('hero-name').value.trim();
+  if (!chosenAvatar) return ($('create-status').textContent = 'Escolha uma caricatura primeiro.');
+  if (!name) return ($('create-status').textContent = 'Dê um nome ao personagem.');
   setBusy(true, 'A mestre está criando um mundo…');
   try {
-    game = await api('POST', '/api/games');
+    game = await api('POST', '/api/games', { name, avatar: chosenAvatar });
     localStorage.setItem(LAST_KEY, game.id);
-    showGame();
-  } catch (err) {
-    $('title-status').textContent = `Não deu: ${err.message}`;
-  } finally {
     setBusy(false);
+    route();
+  } catch (err) {
+    setBusy(false);
+    $('create-status').textContent = `Não deu: ${err.message}`;
   }
+}
+
+// Tela de classe: o mundo já existe, falta decidir quem você é nele
+function showClasses() {
+  showScreen('class-screen');
+  document.body.dataset.genre = genreClass(game.genre);
+  $('intro-title').textContent = game.title;
+  $('intro-genre').textContent = game.genre;
+  $('intro-premise').textContent = game.premise;
+  $('intro-hero').textContent = game.player.name;
+  $('class-grid').replaceChildren(
+    ...game.classes.map((c, i) => {
+      const b = document.createElement('button');
+      b.className = 'class-card';
+      const h = document.createElement('strong');
+      h.textContent = c.name;
+      const d = document.createElement('p');
+      d.textContent = c.description;
+      const stats = document.createElement('p');
+      stats.className = 'stats';
+      stats.textContent = [
+        ...Object.entries(c.attributes).map(([k, v]) => `${LABELS[k]} ${v >= 0 ? '+' : ''}${v}`),
+        `Vida ${c.hp_max}`,
+      ].join(' · ');
+      b.append(h, d, stats);
+      b.addEventListener('click', () => pickClass({ choice: i }));
+      return b;
+    }),
+  );
+}
+
+async function pickClass(input) {
+  setBusy(true, input.custom ? 'A mestre está moldando sua classe e começando a história…' : 'A história vai começar…');
+  try {
+    game = await api('POST', `/api/games/${game.id}/class`, input);
+    setBusy(false);
+    route();
+  } catch (err) {
+    setBusy(false);
+    $('class-status').textContent = `Não deu: ${err.message}`;
+  }
+}
+
+// Mostra a tela certa para a fase da partida
+function route() {
+  if (game.phase === 'class') showClasses();
+  else showGame();
 }
 
 async function continueGame() {
@@ -45,7 +128,8 @@ async function continueGame() {
   setBusy(true, 'Carregando…');
   try {
     game = await api('GET', `/api/games/${id}`);
-    showGame();
+    setBusy(false);
+    route();
   } catch (err) {
     localStorage.removeItem(LAST_KEY);
     $('btn-continue').hidden = true;
@@ -69,14 +153,12 @@ async function act(input) {
 }
 
 function showGame() {
-  $('title-screen').hidden = true;
-  $('game-screen').hidden = false;
+  showScreen('game-screen');
   render();
 }
 
 function showTitle() {
-  $('game-screen').hidden = true;
-  $('title-screen').hidden = false;
+  showScreen('title-screen');
   $('btn-continue').hidden = !localStorage.getItem(LAST_KEY);
 }
 
@@ -110,7 +192,7 @@ function render() {
     p.textContent = g.ending === 'derrota' ? 'Sua história termina aqui.' : 'Fim desta história.';
     const b = document.createElement('button');
     b.textContent = 'Nova história';
-    b.addEventListener('click', newGame);
+    b.addEventListener('click', showCreate);
     opts.append(p, b);
   } else {
     c.options.forEach((o, i) => {
@@ -130,7 +212,8 @@ function render() {
 
   const p = g.player;
   $('player-name').textContent = p.name;
-  $('player-concept').textContent = p.concept;
+  $('player-avatar').innerHTML = avatarSvg(p.avatar, { mood: p.hp <= p.hp_max / 3 ? 'assustado' : 'alegre' });
+  $('player-concept').textContent = p.concept ?? '';
   $('hp-bar').style.width = `${(p.hp / p.hp_max) * 100}%`;
   $('hp-text').textContent = `Vida ${p.hp}/${p.hp_max}`;
   $('gold').textContent = p.gold;
@@ -193,7 +276,14 @@ function genreClass(genre) {
   return 'fantasy';
 }
 
-$('btn-new').addEventListener('click', newGame);
+$('btn-new').addEventListener('click', showCreate);
+$('btn-back').addEventListener('click', showTitle);
+$('create-form').addEventListener('submit', createWorld);
+$('custom-class-form').addEventListener('submit', (e) => {
+  e.preventDefault();
+  const custom = $('custom-class').value.trim();
+  if (custom) pickClass({ custom });
+});
 $('btn-continue').addEventListener('click', continueGame);
 $('btn-menu').addEventListener('click', showTitle);
 $('free-form').addEventListener('submit', (e) => {

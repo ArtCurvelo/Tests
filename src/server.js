@@ -3,7 +3,7 @@ import http from 'node:http';
 import { readFile } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { GameMaster } from './game.js';
+import { GameMaster, InputError } from './game.js';
 import { createStore } from './store.js';
 import { createProvider } from './providers/index.js';
 import { publicView } from './engine/state.js';
@@ -53,26 +53,30 @@ export function createServer({ gm, store, log = console.log }) {
     try {
       const { pathname } = new URL(req.url, 'http://x');
       if (pathname === '/api/games' && req.method === 'POST') {
-        const state = await gm.newGame();
+        const state = await gm.newGame(await readBody(req));
         await store.save(state);
         log(`nova partida ${state.id}: "${state.world.title}" (${state.world.genre})`);
         return send(res, 201, publicView(state));
       }
-      const m = pathname.match(/^\/api\/games\/([^/]+)(\/act)?$/);
+      const m = pathname.match(/^\/api\/games\/([^/]+)(?:\/(act|class))?$/);
       if (m) {
         const state = await store.load(m[1]);
         if (!state) return send(res, 404, { error: 'partida não encontrada' });
         if (!m[2] && req.method === 'GET') return send(res, 200, publicView(state));
         if (m[2] && req.method === 'POST') {
+          const action = m[2];
           if (busy.has(state.id)) return send(res, 409, { error: 'a mestre ainda está pensando' });
           busy.add(state.id);
           try {
             const body = await readBody(req);
-            const input = Number.isInteger(body.choice) ? { choice: body.choice } : { text: body.text };
+            const choice = Number.isInteger(body.choice) ? { choice: body.choice } : null;
             try {
-              await gm.act(state, input);
+              if (action === 'class') await gm.pickClass(state, choice ?? { custom: body.custom });
+              else await gm.act(state, choice ?? { text: body.text });
             } catch (err) {
-              if (/opção inválida|ação vazia|já terminou/.test(err.message)) return send(res, 400, { error: err.message });
+              if (err instanceof InputError || /opção inválida|ação vazia|já terminou|escolha uma classe/.test(err.message)) {
+                return send(res, 400, { error: err.message });
+              }
               throw err;
             }
             await store.save(state);
@@ -87,6 +91,7 @@ export function createServer({ gm, store, log = console.log }) {
       if (req.method !== 'GET') return send(res, 405, { error: 'método não permitido' });
       return serveStatic(req, res);
     } catch (err) {
+      if (err instanceof InputError) return send(res, 400, { error: err.message });
       log(`erro: ${err.message}`);
       send(res, err.status ?? 502, { error: err.status ? err.message : `a mestre travou: ${err.message}` });
     }

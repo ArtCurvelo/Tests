@@ -1,4 +1,8 @@
-// Retratos gerados por código a partir do nome: o mesmo NPC sempre tem o mesmo rosto.
+// Retratos em estilo caricatura, desenhados por código.
+// NPCs: traços sorteados a partir do nome (mesmo nome = mesmo rosto).
+// Jogador: traços da caricatura escolhida (avatars.js).
+import { findAvatar } from './avatars.js';
+
 function hash(str) {
   let h = 2166136261;
   for (const ch of str) h = Math.imul(h ^ ch.codePointAt(0), 16777619);
@@ -8,46 +12,103 @@ function hash(str) {
 const SKIN = ['#f1c9a5', '#e0ac69', '#c68642', '#8d5524', '#5c3a21', '#d9b8a0', '#a7c4a0', '#b9a7d6'];
 const HAIR = ['#1b1b1b', '#4a2f1b', '#a0522d', '#d8c27a', '#c0c0c0', '#7b2d8e', '#2c7fb8', '#b22222'];
 const BG = ['#2d3a5c', '#4b2e45', '#2f4f3f', '#5a3d1f', '#1f3f4f', '#3f2a5a'];
+const STYLES = ['ralo', 'coque', 'selvagem', 'careca', 'cachos', 'longo', 'topete'];
 
 const MOUTHS = {
-  alegre: 'M40 74 Q50 84 60 74',
-  triste: 'M40 80 Q50 72 60 80',
-  irritado: 'M40 78 L60 76',
-  'ameaçador': 'M38 76 Q50 72 62 78',
-  assustado: 'M45 74 Q50 84 55 74 Q50 78 45 74',
+  alegre: 'M38 82 Q50 94 62 82',
+  triste: 'M40 88 Q50 80 60 88',
+  irritado: 'M40 86 L60 84',
+  'ameaçador': 'M36 84 Q50 78 64 86',
+  assustado: 'M45 82 Q50 94 55 82 Q50 86 45 82',
 };
 
 export function portraitSvg(name, { mood = 'neutro', genre = '' } = {}) {
   if (!name || name === 'Narrador') return narratorSvg();
   const h = hash(name);
-  const skin = SKIN[h % SKIN.length];
-  const hair = HAIR[(h >>> 3) % HAIR.length];
-  const bg = BG[(h >>> 6) % BG.length];
-  const style = (h >>> 9) % 4;
-  const eyeY = 54 + ((h >>> 12) % 3);
-  const faceW = 24 + ((h >>> 14) % 6);
-  const mouth = MOUTHS[mood] ?? 'M42 76 Q50 79 58 76';
-  const brow = mood === 'irritado' || mood === 'ameaçador' ? 'M36 46 L46 50 M54 50 L64 46' : 'M36 47 L46 47 M54 47 L64 47';
-  const cyber = /cyber|neon|futur|espacial|tecno/i.test(genre) && (h >>> 17) % 2 === 0;
+  const futuristic = /cyber|neon|futur|espacial|tecno/i.test(genre);
+  return face(
+    {
+      skin: SKIN[h % SKIN.length],
+      hair: HAIR[(h >>> 3) % HAIR.length],
+      bg: BG[(h >>> 6) % BG.length],
+      hairStyle: STYLES[(h >>> 9) % STYLES.length],
+      nose: 0.8 + ((h >>> 12) % 7) / 10,
+      wide: (h >>> 15) % 3 === 0,
+      beard: (h >>> 17) % 5 === 0,
+      mustache: (h >>> 19) % 5 === 1,
+      glasses: (h >>> 21) % 6 === 0,
+      scar: (h >>> 23) % 7 === 0,
+      visor: futuristic && (h >>> 25) % 3 === 0,
+      earring: (h >>> 27) % 4 === 0,
+    },
+    mood,
+    name,
+  );
+}
 
-  const hairShapes = [
-    `<path d="M${50 - faceW - 2} 52 Q50 8 ${50 + faceW + 2} 52 L${50 + faceW} 40 Q50 24 ${50 - faceW} 40 Z" fill="${hair}"/>`,
-    `<path d="M${50 - faceW - 4} 90 Q${50 - faceW - 8} 20 50 18 Q${50 + faceW + 8} 20 ${50 + faceW + 4} 90 L${50 + faceW} 50 Q50 30 ${50 - faceW} 50 Z" fill="${hair}"/>`,
-    `<path d="M${50 - faceW} 42 Q50 18 ${50 + faceW} 42 Z" fill="${hair}"/>`,
-    `<circle cx="50" cy="20" r="10" fill="${hair}"/><path d="M${50 - faceW} 44 Q50 22 ${50 + faceW} 44 Z" fill="${hair}"/>`,
-  ];
+export function avatarSvg(id, { mood = 'alegre' } = {}) {
+  const a = findAvatar(id);
+  return a ? face(a, mood, a.label) : narratorSvg();
+}
 
-  return `<svg viewBox="0 0 100 120" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Retrato de ${escapeAttr(name)}">
-  <rect width="100" height="120" fill="${bg}"/>
-  <path d="M14 120 Q50 86 86 120 Z" fill="${hair}" opacity="0.55"/>
-  <rect x="42" y="82" width="16" height="16" fill="${skin}"/>
-  <ellipse cx="50" cy="60" rx="${faceW}" ry="30" fill="${skin}"/>
-  ${hairShapes[style]}
-  <path d="${brow}" stroke="#222" stroke-width="2" fill="none"/>
-  ${cyber
-    ? `<rect x="30" y="${eyeY - 5}" width="40" height="9" rx="4" fill="#0ff" opacity="0.85"/>`
-    : `<circle cx="41" cy="${eyeY}" r="3" fill="#222"/><circle cx="59" cy="${eyeY}" r="3" fill="#222"/>`}
+function face(t, mood, label) {
+  const rx = t.wide ? 34 : 28; // cabeça grande, estilo caricatura
+  const cx = 50, cy = 62;
+  const mouth = MOUTHS[mood] ?? 'M40 84 Q50 88 60 84';
+  const angry = mood === 'irritado' || mood === 'ameaçador';
+  const brow = angry ? 'M33 50 L45 55 M55 55 L67 50' : 'M33 52 L45 51 M55 51 L67 52';
+  const n = t.nose ?? 1;
+
+  const back = {
+    selvagem: `<path d="M12 70 Q8 20 50 14 Q92 20 88 70 Q96 40 80 22 Q50 0 20 22 Q4 40 12 70 Z" fill="${t.hair}"/>`,
+    longo: `<path d="M${cx - rx - 4} 104 Q${cx - rx - 8} 24 50 22 Q${cx + rx + 8} 24 ${cx + rx + 4} 104 Z" fill="${t.hair}"/>`,
+    cachos: [18, 30, 44, 58, 72, 84].map((x, i) => `<circle cx="${x}" cy="${i % 2 ? 28 : 36}" r="12" fill="${t.hair}"/>`).join('')
+      + `<circle cx="16" cy="58" r="11" fill="${t.hair}"/><circle cx="84" cy="58" r="11" fill="${t.hair}"/>`,
+  }[t.hairStyle] ?? '';
+
+  const front = {
+    ralo: `<path d="M${cx - rx + 2} 46 Q50 26 ${cx + rx - 2} 46 Q50 36 ${cx - rx + 2} 46 Z" fill="${t.hair}"/>`,
+    coque: `<circle cx="50" cy="22" r="11" fill="${t.hair}"/><path d="M${cx - rx} 50 Q50 24 ${cx + rx} 50 Q50 38 ${cx - rx} 50 Z" fill="${t.hair}"/>`,
+    selvagem: `<path d="M${cx - rx} 50 L36 34 L44 44 L50 30 L58 44 L66 34 L${cx + rx} 50 Q50 38 ${cx - rx} 50 Z" fill="${t.hair}"/>`,
+    careca: `<path d="M38 36 Q50 32 62 36" stroke="#fff" stroke-width="3" opacity="0.35" fill="none"/>`,
+    cachos: '',
+    longo: `<path d="M${cx - rx} 52 Q50 24 ${cx + rx} 52 Q50 40 ${cx - rx} 52 Z" fill="${t.hair}"/>`,
+    topete: `<path d="M${cx - rx} 48 Q40 14 72 26 Q${cx + rx} 34 ${cx + rx} 48 Q50 38 ${cx - rx} 48 Z" fill="${t.hair}"/>`,
+    bandana: `<path d="M${cx - rx - 2} 48 Q50 22 ${cx + rx + 2} 48 L${cx + rx} 52 Q50 42 ${cx - rx} 52 Z" fill="${t.hair}"/><path d="M${cx + rx} 46 L${cx + rx + 12} 40 L${cx + rx + 10} 54 Z" fill="${t.hair}"/>`,
+    chapeu: `<ellipse cx="50" cy="40" rx="46" ry="8" fill="${t.hair}"/><path d="M30 40 Q32 14 50 14 Q68 14 70 40 Z" fill="${t.hair}"/><rect x="31" y="32" width="38" height="4" fill="#b8860b"/>`,
+    antena: `<line x1="50" y1="34" x2="50" y2="14" stroke="${t.hair}" stroke-width="3"/><circle cx="50" cy="12" r="5" fill="#ff4f6d"/><rect x="${cx - rx + 4}" y="40" width="${2 * rx - 8}" height="4" fill="${t.hair}"/>`,
+  }[t.hairStyle] ?? '';
+
+  let eyes;
+  if (t.visor) eyes = `<rect x="${cx - rx + 4}" y="56" width="${2 * rx - 8}" height="11" rx="5" fill="#2de2e6" opacity="0.9"/>`;
+  else {
+    const left = t.eyepatch
+      ? `<ellipse cx="40" cy="60" rx="7" ry="6" fill="#111"/><path d="M${cx - rx} 50 L66 46" stroke="#111" stroke-width="2"/>`
+      : `<ellipse cx="40" cy="60" rx="6" ry="7" fill="#fff"/><circle cx="41" cy="61" r="3.2" fill="#222"/>`;
+    eyes = `${left}<ellipse cx="60" cy="60" rx="6" ry="7" fill="#fff"/><circle cx="61" cy="61" r="3.2" fill="#222"/>`;
+  }
+  const glasses = t.glasses && !t.visor
+    ? `<circle cx="40" cy="60" r="10" fill="none" stroke="#222" stroke-width="2.5"/><circle cx="60" cy="60" r="10" fill="none" stroke="#222" stroke-width="2.5"/><line x1="50" y1="60" x2="50" y2="60" stroke="#222"/><path d="M48 59 L52 59" stroke="#222" stroke-width="2.5"/>`
+    : '';
+  const nose = `<path d="M50 ${64} Q${50 + 7 * n} ${70 + 4 * n} 50 ${72 + 3 * n} Q${48 - 2 * n} ${72 + 3 * n} 47 ${70 + 2 * n}" fill="none" stroke="#000" stroke-opacity="0.35" stroke-width="2"/>`;
+  const beard = t.beard ? `<path d="M${cx - rx + 2} 70 Q50 120 ${cx + rx - 2} 70 Q60 92 50 92 Q40 92 ${cx - rx + 2} 70 Z" fill="${t.hair}"/>` : '';
+  const mustache = t.mustache ? `<path d="M38 80 Q44 74 50 78 Q56 74 62 80 Q56 78 50 81 Q44 78 38 80 Z" fill="${t.hair}"/>` : '';
+  const scar = t.scar ? `<path d="M62 46 L70 64 M64 52 L68 50 M66 57 L70 55" stroke="#8b3a3a" stroke-width="2"/>` : '';
+  const freckles = t.freckles ? [36, 40, 44, 56, 60, 64].map((x, i) => `<circle cx="${x}" cy="${71 + (i % 2) * 2}" r="1.1" fill="#3a2010" opacity="0.7"/>`).join('') : '';
+  const earring = t.earring ? `<circle cx="${cx - rx}" cy="74" r="3" fill="none" stroke="#e8c46a" stroke-width="2"/>` : '';
+
+  return `<svg viewBox="0 0 100 120" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Retrato de ${escapeAttr(label)}">
+  <rect width="100" height="120" fill="${t.bg}"/>
+  ${back}
+  <path d="M10 120 Q50 92 90 120 Z" fill="${t.hair}" opacity="0.6"/>
+  <rect x="43" y="88" width="14" height="14" fill="${t.skin}"/>
+  <ellipse cx="${cx - rx}" cy="64" rx="5" ry="8" fill="${t.skin}"/><ellipse cx="${cx + rx}" cy="64" rx="5" ry="8" fill="${t.skin}"/>
+  <ellipse cx="${cx}" cy="${cy}" rx="${rx}" ry="32" fill="${t.skin}"/>
+  ${front}${freckles}${scar}
+  <path d="${brow}" stroke="#222" stroke-width="2.5" fill="none" stroke-linecap="round"/>
+  ${eyes}${glasses}${nose}${beard}${mustache}
   <path d="${mouth}" stroke="#5a2a2a" stroke-width="2.5" fill="none" stroke-linecap="round"/>
+  ${earring}
 </svg>`;
 }
 

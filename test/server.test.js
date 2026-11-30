@@ -26,10 +26,18 @@ after(async () => {
 
 const post = (url, body) => fetch(base + url, { method: 'POST', headers: { 'content-type': 'application/json' }, body: body && JSON.stringify(body) });
 
-test('fluxo HTTP: nova partida, jogar, recarregar do disco', async () => {
-  const res = await post('/api/games');
+const HERO = { name: 'Arthur', avatar: 'barbudo' };
+
+test('fluxo HTTP: criar personagem, escolher classe, jogar, recarregar do disco', async () => {
+  const res = await post('/api/games', HERO);
   assert.equal(res.status, 201);
-  const game = await res.json();
+  const created = await res.json();
+  assert.equal(created.phase, 'class');
+  assert.equal(created.player.avatar, 'barbudo');
+
+  const game = await (await post(`/api/games/${created.id}/class`, { choice: 0 })).json();
+  assert.equal(game.phase, 'playing');
+  assert.equal(game.turn, 1);
   assert.ok(game.current.options.length >= 2);
 
   const played = await (await post(`/api/games/${game.id}/act`, { choice: 0 })).json();
@@ -42,7 +50,12 @@ test('fluxo HTTP: nova partida, jogar, recarregar do disco', async () => {
 test('erros: partida inexistente, opção inválida, id malicioso', async () => {
   assert.equal((await fetch(`${base}/api/games/00000000-0000-0000-0000-000000000000`)).status, 404);
   assert.equal((await fetch(`${base}/api/games/..%2F..%2Fetc`)).status, 404);
-  const game = await (await post('/api/games')).json();
+  assert.equal((await post('/api/games', { name: '', avatar: 'barbudo' })).status, 400);
+  assert.equal((await post('/api/games', { name: 'Ana', avatar: 'nada' })).status, 400);
+  const game = await (await post('/api/games', HERO)).json();
+  assert.equal((await post(`/api/games/${game.id}/act`, { choice: 0 })).status, 400);
+  assert.equal((await post(`/api/games/${game.id}/class`, { choice: 42 })).status, 400);
+  await post(`/api/games/${game.id}/class`, { choice: 0 });
   assert.equal((await post(`/api/games/${game.id}/act`, { choice: 42 })).status, 400);
 });
 

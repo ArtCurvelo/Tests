@@ -15,6 +15,34 @@
     <p id="title-status" class="status" role="status"></p>
   </main>
 
+  <main id="create-screen" class="screen center" hidden>
+    <h1>Quem é você?</h1>
+    <p class="tagline">Escolha sua caricatura e dê um nome. A mestre cuida do resto.</p>
+    <div id="avatar-grid" class="avatar-grid" role="radiogroup" aria-label="Caricaturas"></div>
+    <form id="create-form" class="create-form">
+      <input id="hero-name" maxlength="24" placeholder="Nome do personagem" autocomplete="off">
+      <button type="submit" id="btn-create" class="big">Criar mundo</button>
+    </form>
+    <button id="btn-back" class="ghost small">Voltar</button>
+    <p id="create-status" class="status" role="status"></p>
+  </main>
+
+  <main id="class-screen" class="screen center" hidden>
+    <div class="world-intro">
+      <p class="muted">A mestre criou um mundo:</p>
+      <h1 id="intro-title"></h1>
+      <span id="intro-genre" class="chip"></span>
+      <p id="intro-premise" class="premise"></p>
+    </div>
+    <h2>Quem <span id="intro-hero"></span> vai ser nesta história?</h2>
+    <div id="class-grid" class="class-grid"></div>
+    <form id="custom-class-form" class="free">
+      <input id="custom-class" maxlength="120" placeholder="Ou invente: ex. “cozinheira que lê o futuro na sopa”" autocomplete="off">
+      <button type="submit" class="small">Quero ser isso</button>
+    </form>
+    <p id="class-status" class="status" role="status"></p>
+  </main>
+
   <main id="game-screen" class="screen" hidden>
     <header class="topbar">
       <div>
@@ -45,7 +73,7 @@
 
     <aside class="sidebar">
       <section>
-        <h2 id="player-name"></h2>
+        <div class="hero-card"><div id="player-avatar" class="mini-avatar"></div><h2 id="player-name"></h2></div>
         <p id="player-concept" class="muted"></p>
         <div class="hp"><div id="hp-bar"></div><span id="hp-text"></span></div>
         <p>Ouro: <strong id="gold"></strong></p>

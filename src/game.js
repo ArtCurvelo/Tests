@@ -1,9 +1,21 @@
 // Orquestra uma partida: monta o pedido, chama a IA, valida e aplica.
 import { randomUUID } from 'node:crypto';
 import { createRng } from './engine/rules.js';
-import { extractJson, normalizeTurn, normalizeWorld, SchemaError } from './engine/schema.js';
-import { createGame, resolveAction, applyTurn } from './engine/state.js';
-import { GM_SYSTEM, buildWorldPrompt, buildOpeningPrompt, buildTurnPrompt } from './engine/prompts.js';
+import { extractJson, normalizeClass, normalizeTurn, normalizeWorld, SchemaError } from './engine/schema.js';
+import { createGame, chooseClass, resolveAction, applyTurn } from './engine/state.js';
+import { GM_SYSTEM, buildWorldPrompt, buildCustomClassPrompt, buildOpeningPrompt, buildTurnPrompt } from './engine/prompts.js';
+import { findAvatar } from '../public/avatars.js';
+
+export class InputError extends Error {}
+
+// Valida o personagem que o jogador montou na tela de criação.
+export function validateHero(input) {
+  const name = typeof input?.name === 'string' ? input.name.replace(/[\u0000-\u001f<>{}"`]/g, '').replace(/\s+/g, ' ').trim() : '';
+  if (name.length < 1 || name.length > 24) throw new InputError('o nome precisa ter de 1 a 24 letras');
+  const avatar = findAvatar(input?.avatar);
+  if (!avatar) throw new InputError('escolha uma das caricaturas');
+  return { name, avatar: avatar.id, look: avatar.look };
+}
 
 const INSPIRATIONS = [
   'fantasia sombria', 'cyberpunk', 'faroeste espacial', 'horror rural', 'pós-apocalipse tropical',
@@ -37,10 +49,32 @@ export class GameMaster {
     throw new Error(`a IA não respondeu no formato certo: ${lastError.message}`);
   }
 
-  async newGame() {
+  // Passo 1: a mestre cria o mundo e as classes possíveis para o personagem do jogador.
+  async newGame(heroInput) {
+    const hero = validateHero(heroInput);
     const inspiration = this.rng() < 0.8 ? INSPIRATIONS[Math.floor(this.rng() * INSPIRATIONS.length)] : null;
-    const world = await this.ask({ kind: 'world', user: buildWorldPrompt(inspiration), context: { inspiration }, normalize: normalizeWorld });
-    const state = createGame(world, randomUUID());
+    const world = await this.ask({ kind: 'world', user: buildWorldPrompt(inspiration, hero), context: { inspiration, hero }, normalize: normalizeWorld });
+    return createGame(world, randomUUID(), hero);
+  }
+
+  // Passo 2: o jogador escolhe uma classe da lista ou inventa a sua; aí a história começa.
+  async pickClass(state, input) {
+    if (state.phase !== 'class') throw new InputError('a classe já foi escolhida');
+    let cls;
+    if (Number.isInteger(input?.choice)) {
+      cls = state.world.classes[input.choice];
+      if (!cls) throw new InputError('classe inválida');
+    } else {
+      const wish = typeof input?.custom === 'string' ? input.custom.replace(/\s+/g, ' ').trim().slice(0, 120) : '';
+      if (!wish) throw new InputError('descreva a classe que você quer');
+      cls = await this.ask({
+        kind: 'class',
+        user: buildCustomClassPrompt(state, wish),
+        context: { state, wish },
+        normalize: (raw) => normalizeClass(raw) ?? (() => { throw new SchemaError('classe sem nome'); })(),
+      });
+    }
+    chooseClass(state, cls);
     const turn = await this.ask({ kind: 'turn', user: buildOpeningPrompt(state), context: { state, action: null }, normalize: normalizeTurn });
     return applyTurn(state, turn, null);
   }

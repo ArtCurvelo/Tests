@@ -1,15 +1,22 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { GameMaster } from '../src/game.js';
+import { GameMaster, validateHero } from '../src/game.js';
 import { createMockProvider } from '../src/providers/mock.js';
 import { createRng } from '../src/engine/rules.js';
 import { publicView } from '../src/engine/state.js';
 
 const gm = (seed = 1) => new GameMaster({ provider: createMockProvider({ seed }), rng: createRng(seed) });
+const HERO = { name: 'Arthur', avatar: 'pirata' };
+
+// Cria o mundo e escolhe a primeira classe: deixa a partida pronta para jogar.
+async function start(master) {
+  const state = await master.newGame(HERO);
+  return master.pickClass(state, { choice: 0 });
+}
 
 test('partida completa com o mestre falso: cria mundo e joga 15 turnos', async () => {
   const master = gm(3);
-  const state = await master.newGame();
+  const state = await start(master);
   assert.equal(state.turn, 1);
   assert.ok(state.world.npcs.length >= 1);
   for (let i = 0; i < 15 && !state.over; i++) {
@@ -24,7 +31,7 @@ test('partida completa com o mestre falso: cria mundo e joga 15 turnos', async (
 
 test('opção com teste rola dado no servidor e guarda o resultado', async () => {
   const master = gm(5);
-  const state = await master.newGame();
+  const state = await start(master);
   state.current.options = [{ text: 'Pular o muro', check: { attribute: 'agilidade', dc: 10 } }, { text: 'Esperar', check: null }];
   await master.act(state, { choice: 0 });
   const check = state.current.lastAction.check;
@@ -34,7 +41,7 @@ test('opção com teste rola dado no servidor e guarda o resultado', async () =>
 
 test('vida chegando a zero encerra a partida', async () => {
   const master = gm(2);
-  const state = await master.newGame();
+  const state = await start(master);
   state.player.hp = 1;
   master.provider = { name: 'fixo', complete: async () => JSON.stringify({ narration: 'Ai.', options: ['a', 'b'], effects: { hp: -5 } }) };
   await master.act(state, { choice: 0 });
@@ -45,14 +52,14 @@ test('vida chegando a zero encerra a partida', async () => {
 
 test('escolha inválida e ação vazia são recusadas', async () => {
   const master = gm(4);
-  const state = await master.newGame();
+  const state = await start(master);
   await assert.rejects(master.act(state, { choice: 99 }), /opção inválida/);
   await assert.rejects(master.act(state, { text: '   ' }), /ação vazia/);
 });
 
 test('se a IA responde formato errado, o jogo pede de novo explicando o erro', async () => {
   const master = gm(6);
-  const state = await master.newGame();
+  const state = await start(master);
   const prompts = [];
   const replies = ['não sei fazer JSON', JSON.stringify({ narration: 'Ok.', options: ['a', 'b'] })];
   master.provider = { name: 'teimoso', complete: async ({ user }) => (prompts.push(user), replies.shift()) };
@@ -63,7 +70,7 @@ test('se a IA responde formato errado, o jogo pede de novo explicando o erro', a
 });
 
 test('visão pública não vaza segredos nem NPCs desconhecidos', async () => {
-  const state = await gm(8).newGame();
+  const state = await start(gm(8));
   const view = publicView(state);
   assert.ok(!JSON.stringify(view).includes('"secret"'));
   assert.ok(view.npcs.length <= state.npcs.filter((n) => n.met).length);
@@ -71,8 +78,73 @@ test('visão pública não vaza segredos nem NPCs desconhecidos', async () => {
 
 test('NPC citado como falante que não existe vira NPC conhecido', async () => {
   const master = gm(9);
-  const state = await master.newGame();
+  const state = await start(master);
   master.provider = { name: 'fixo', complete: async () => JSON.stringify({ speaker: 'Zé Novato', line: 'Oi!', options: ['a', 'b'] }) };
   await master.act(state, { choice: 0 });
   assert.ok(publicView(state).npcs.some((n) => n.name === 'Zé Novato'));
+});
+
+test('criação: mundo nasce esperando a classe, com o nome e a caricatura do jogador', async () => {
+  const state = await gm(12).newGame({ name: '  Zé   da Silva ', avatar: 'androide' });
+  assert.equal(state.phase, 'class');
+  assert.equal(state.player.name, 'Zé da Silva');
+  assert.equal(state.player.avatar, 'androide');
+  assert.match(state.player.look, /visor/);
+  assert.ok(state.world.classes.length >= 2);
+  assert.equal(state.turn, 0);
+  const view = publicView(state);
+  assert.equal(view.classes.length, state.world.classes.length);
+});
+
+test('criação: nome vazio, nome gigante ou caricatura inexistente são recusados', () => {
+  assert.throws(() => validateHero({ name: '', avatar: 'pirata' }), /nome/);
+  assert.throws(() => validateHero({ name: 'x'.repeat(30), avatar: 'pirata' }), /nome/);
+  assert.throws(() => validateHero({ name: 'Ana', avatar: 'dragao' }), /caricaturas/);
+  assert.equal(validateHero({ name: '<b>Ana</b>', avatar: 'pirata' }).name, 'bAna/b');
+});
+
+test('classe da lista: atributos e vida vêm da classe e a história começa', async () => {
+  const master = gm(13);
+  const state = await master.newGame(HERO);
+  const cls = state.world.classes[1];
+  await master.pickClass(state, { choice: 1 });
+  assert.equal(state.phase, 'playing');
+  assert.equal(state.player.className, cls.name);
+  assert.deepEqual(state.player.attributes, cls.attributes);
+  assert.equal(state.player.hp, cls.hp_max);
+  assert.equal(state.turn, 1);
+  assert.equal(publicView(state).classes, undefined);
+});
+
+test('classe inventada: a IA cria, mas o código limita os atributos', async () => {
+  const master = gm(14);
+  const state = await master.newGame(HERO);
+  master.provider = {
+    name: 'generoso',
+    complete: async ({ kind }) => kind === 'class'
+      ? JSON.stringify({ name: 'Deus', description: 'pode tudo', attributes: { forca: 9, agilidade: 9, mente: 9, carisma: 9 }, hp_max: 500 })
+      : JSON.stringify({ narration: 'Começa.', options: ['a', 'b'] }),
+  };
+  await master.pickClass(state, { custom: 'um deus todo poderoso' });
+  const sum = Object.values(state.player.attributes).reduce((s, v) => s + v, 0);
+  assert.ok(sum <= 4);
+  assert.equal(state.player.hp_max, 14);
+});
+
+test('classe: não dá para jogar antes nem escolher duas vezes', async () => {
+  const master = gm(15);
+  const state = await master.newGame(HERO);
+  await assert.rejects(master.act(state, { choice: 0 }), /escolha uma classe/);
+  await assert.rejects(master.pickClass(state, { choice: 9 }), /classe inválida/);
+  await assert.rejects(master.pickClass(state, { custom: '  ' }), /descreva/);
+  await master.pickClass(state, { choice: 0 });
+  await assert.rejects(master.pickClass(state, { choice: 0 }), /já foi escolhida/);
+});
+
+test('mestre falso também inventa classe a partir do texto', async () => {
+  const master = gm(16);
+  const state = await master.newGame(HERO);
+  await master.pickClass(state, { custom: 'mago de feira' });
+  assert.equal(state.player.className, 'Mago De Feira');
+  assert.equal(state.player.attributes.mente, 3);
 });

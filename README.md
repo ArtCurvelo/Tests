@@ -4,6 +4,12 @@ RPG de navegador em que uma IA é a mestre. Cada partida começa com um mundo no
 (fantasia, cyberpunk, faroeste espacial, o que a mestre sortear), com NPCs que têm
 personalidade, objetivo e segredo. Você escolhe opções ou escreve o que quer fazer.
 
+Como começa uma partida:
+1. Você escolhe uma caricatura e dá um nome ao personagem.
+2. A mestre cria o mundo e propõe classes que fazem sentido nele.
+3. Você escolhe uma classe, ou inventa a sua (a mestre ajusta, o código mantém justo).
+4. A história começa.
+
 ## Rodar
 
 Precisa só do Node.js 20 ou mais novo. Não tem dependências para instalar.
@@ -41,9 +47,10 @@ npm test
 | `src/providers/` | A "tomada" de IA: mock, gemini, ollama. |
 | `src/game.js` | Orquestra: pede à IA, refaz o pedido se vier formato errado, aplica. |
 | `src/server.js` | Servidor HTTP sem dependências + API. |
+| `public/avatars.js` | As caricaturas que o jogador pode escolher (usado pela tela e pelo servidor). |
 | `public/` | Tela: HTML, CSS, JS e retratos gerados por código. |
 
 ## Status
 
-- Mestre falso: validado (24 testes automáticos + jogo aberto no navegador, sem erros no console).
+- Mestre falso: validado (31 testes automáticos + jogo aberto no navegador, sem erros no console).
 - Gemini e Ollama: implementados e testados só com respostas simuladas; ainda não testados com a IA real.

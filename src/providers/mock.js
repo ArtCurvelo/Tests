@@ -11,7 +11,11 @@ const WORLDS = [
     names: ['Irmã Velka', 'Tobiah Ferrugem', 'Oslan, o Cego', 'Dama Corvina', 'Pequeno Juno'],
     roles: ['curandeira', 'ferreiro endividado', 'profeta de rua', 'nobre exilada', 'menino mensageiro'],
     titles: ['A Névoa que Come Nomes', 'O Sino Sob o Lago', 'Cinzas de Brumaseca'],
-    concept: 'mercenária que perdeu a memória do último ano',
+    classes: [
+      ['Caçador de Névoa', 'rastreia o que a névoa leva', { forca: 1, agilidade: 2, mente: 1, carisma: 0 }, 10],
+      ['Cantora de Sinos', 'acalma mortos e vivos com música', { forca: -1, agilidade: 1, mente: 2, carisma: 2 }, 8],
+      ['Ferreiro de Juramentos', 'forja armas que cobram promessas', { forca: 3, agilidade: 0, mente: 1, carisma: 0 }, 13],
+    ],
   },
   {
     genre: 'cyberpunk',
@@ -20,7 +24,11 @@ const WORLDS = [
     names: ['Dra. Nix', 'Kaio "Estática"', 'Mãe Ferro', 'Agente Sol', 'R0-Bento'],
     roles: ['médica de implantes', 'hacker adolescente', 'chefe do mercado', 'investigadora corporativa', 'robô de entregas com defeito'],
     titles: ['Chuva Sobre o Setor 9', 'Memória Alugada', 'O Último Backup'],
-    concept: 'ex-segurança corporativo com um implante que não é seu',
+    classes: [
+      ['Fantasma de Rede', 'entra em qualquer sistema, mas não em brigas', { forca: -1, agilidade: 2, mente: 3, carisma: 0 }, 7],
+      ['Segurança Cromado', 'metade músculo, metade metal', { forca: 3, agilidade: 1, mente: 0, carisma: 0 }, 13],
+      ['Atravessador', 'compra, vende e convence', { forca: 0, agilidade: 1, mente: 1, carisma: 2 }, 9],
+    ],
   },
   {
     genre: 'faroeste espacial',
@@ -29,7 +37,11 @@ const WORLDS = [
     names: ['Xerife Amaru', 'Lulu Parafuso', 'Padre Kovács', 'A Viúva de Órion', 'Teco'],
     roles: ['xerife cansada', 'mecânica falastrona', 'pregador suspeito', 'caçadora de recompensas', 'garoto alienígena'],
     titles: ['Ouro Sob Duas Luas', 'O Trem Que Não Para', 'Poeira de Estrela'],
-    concept: 'piloto de cargueiro fugindo de uma dívida',
+    classes: [
+      ['Pistoleiro de Órbita', 'saca mais rápido que a gravidade', { forca: 1, agilidade: 3, mente: 0, carisma: 0 }, 10],
+      ['Pregador das Antenas', 'escuta mensagens que ninguém mais ouve', { forca: 0, agilidade: 0, mente: 2, carisma: 2 }, 9],
+      ['Mecânico de Cargueiro', 'conserta qualquer coisa com fita e fé', { forca: 2, agilidade: 1, mente: 1, carisma: 0 }, 11],
+    ],
   },
 ];
 
@@ -53,6 +65,17 @@ const OPTIONS = [
 export function createMockProvider({ seed = 42 } = {}) {
   const rng = createRng(seed);
 
+  function customClass(wish) {
+    const w = wish.toLowerCase();
+    const attributes = { forca: 1, agilidade: 1, mente: 1, carisma: 1 };
+    if (/mago|bruxa|feiti|hacker|sábio|cientista/.test(w)) Object.assign(attributes, { forca: -1, mente: 3, carisma: 1, agilidade: 1 });
+    else if (/guerreir|lutador|soldado|bárbaro/.test(w)) Object.assign(attributes, { forca: 3, mente: 0, carisma: 0, agilidade: 1 });
+    else if (/ladr|assassin|ninja|espiã/.test(w)) Object.assign(attributes, { agilidade: 3, forca: 0, mente: 1, carisma: 0 });
+    else if (/bardo|músic|diplomat|vendedor/.test(w)) Object.assign(attributes, { carisma: 3, forca: -1, mente: 1, agilidade: 1 });
+    const name = wish.split(' ').slice(0, 3).map((p) => p[0].toUpperCase() + p.slice(1)).join(' ');
+    return { name, description: `do jeito que você imaginou: ${wish}`, attributes, hp_max: 10 };
+  }
+
   function world() {
     const t = pick(rng, WORLDS);
     const npcs = t.names.slice(0, 4).map((name, i) => ({
@@ -71,7 +94,7 @@ export function createMockProvider({ seed = 42 } = {}) {
       central_conflict: 'Quem apagou o que desapareceu, e por quê?',
       opening_location: t.places[0],
       factions: [{ name: 'Os Silenciosos', desire: 'que ninguém faça perguntas' }],
-      player: { name: pick(rng, ['Rhea', 'Davi', 'Inês', 'Talo']), concept: t.concept, attributes: { forca: 1, agilidade: 1, mente: 1, carisma: 1 }, hp_max: 10 },
+      classes: t.classes.map(([name, description, attributes, hp_max]) => ({ name, description, attributes, hp_max })),
       npcs,
       _places: t.places,
     };
@@ -113,7 +136,7 @@ export function createMockProvider({ seed = 42 } = {}) {
     name: 'mock',
     // Recebe o mesmo pedido que uma IA real, mais o contexto estruturado para poder improvisar.
     async complete({ kind, context }) {
-      const obj = kind === 'world' ? world() : turn(context);
+      const obj = kind === 'world' ? world() : kind === 'class' ? customClass(context.wish) : turn(context);
       return '```json\n' + JSON.stringify(obj) + '\n```';
     },
   };

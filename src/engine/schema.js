@@ -44,16 +44,10 @@ export function normalizeNpc(raw) {
   };
 }
 
-export function normalizeWorld(raw) {
-  if (!raw || typeof raw !== 'object') throw new SchemaError('mundo não é objeto');
-  const title = str(raw.title, 80);
-  const premise = str(raw.premise, 600);
-  if (!title || !premise) throw new SchemaError('mundo sem título ou premissa');
-
-  const p = raw.player ?? {};
+// Orçamento de atributos: cada um entre -1 e 3, soma no máximo 4 (ninguém nasce invencível).
+export function normalizeAttributes(raw) {
   const attributes = {};
-  for (const a of ATTRIBUTES) attributes[a] = clamp(int(p.attributes?.[a], 0), -1, 3);
-  // Orçamento de atributos: soma no máximo 4, para a IA não criar herói invencível.
+  for (const a of ATTRIBUTES) attributes[a] = clamp(int(raw?.[a], 0), -1, 3);
   let total = Object.values(attributes).reduce((s, v) => s + v, 0);
   for (const a of [...ATTRIBUTES].reverse()) {
     while (total > 4 && attributes[a] > -1) {
@@ -61,9 +55,31 @@ export function normalizeWorld(raw) {
       total -= 1;
     }
   }
+  return attributes;
+}
+
+export function normalizeClass(raw) {
+  const name = str(raw?.name, 40);
+  if (!name) return null;
+  return {
+    name,
+    description: str(raw.description, 200, 'sem descrição'),
+    attributes: normalizeAttributes(raw.attributes),
+    hp_max: clamp(int(raw.hp_max, 10), 6, 14),
+  };
+}
+
+export function normalizeWorld(raw) {
+  if (!raw || typeof raw !== 'object') throw new SchemaError('mundo não é objeto');
+  const title = str(raw.title, 80);
+  const premise = str(raw.premise, 600);
+  if (!title || !premise) throw new SchemaError('mundo sem título ou premissa');
 
   const npcs = list(raw.npcs).map(normalizeNpc).filter(Boolean).slice(0, 6);
   if (npcs.length === 0) throw new SchemaError('mundo sem NPCs');
+
+  const classes = list(raw.classes).map(normalizeClass).filter(Boolean).slice(0, 4);
+  if (classes.length < 2) throw new SchemaError('mundo precisa de pelo menos 2 classes');
 
   return {
     title,
@@ -76,12 +92,7 @@ export function normalizeWorld(raw) {
       .map((f) => ({ name: str(f?.name, 60), desire: str(f?.desire, 160) }))
       .filter((f) => f.name)
       .slice(0, 4),
-    player: {
-      name: str(p.name, 40, 'Viajante'),
-      concept: str(p.concept, 120, 'alguém sem passado'),
-      attributes,
-      hp_max: clamp(int(p.hp_max, 10), 6, 14),
-    },
+    classes,
     npcs,
   };
 }

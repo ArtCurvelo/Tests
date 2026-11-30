@@ -4,7 +4,10 @@ import { extractJson, normalizeTurn, normalizeWorld, SchemaError } from '../src/
 
 const world = {
   title: 'Teste', premise: 'Um lugar.', npcs: [{ name: 'Ana', role: 'guarda' }],
-  player: { attributes: { forca: 3, agilidade: 3, mente: 3, carisma: 3 }, hp_max: 99 },
+  classes: [
+    { name: 'Semideus', description: 'trapaça da IA', attributes: { forca: 3, agilidade: 3, mente: 3, carisma: 3 }, hp_max: 99 },
+    { name: 'Comum', attributes: { forca: 1 } },
+  ],
 };
 
 test('extrai JSON de dentro de bloco de código', () => {
@@ -12,11 +15,16 @@ test('extrai JSON de dentro de bloco de código', () => {
   assert.throws(() => extractJson('sem json'), SchemaError);
 });
 
-test('mundo: atributos limitados a soma 4 e vida entre 6 e 14', () => {
+test('classes: atributos limitados a soma 4 e vida entre 6 e 14', () => {
   const w = normalizeWorld(world);
-  const sum = Object.values(w.player.attributes).reduce((s, v) => s + v, 0);
+  const sum = Object.values(w.classes[0].attributes).reduce((s, v) => s + v, 0);
   assert.ok(sum <= 4, `soma ${sum}`);
-  assert.equal(w.player.hp_max, 14);
+  assert.equal(w.classes[0].hp_max, 14);
+  assert.equal(w.classes[1].description, 'sem descrição');
+});
+
+test('mundo com menos de 2 classes é rejeitado', () => {
+  assert.throws(() => normalizeWorld({ ...world, classes: [world.classes[1]] }), SchemaError);
 });
 
 test('mundo sem NPC é rejeitado', () => {

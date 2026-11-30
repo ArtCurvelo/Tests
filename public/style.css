@@ -36,6 +36,29 @@ button.ghost { background: transparent; }
 #title-screen h1 { font-size: 3.5rem; margin: 0; color: var(--accent); letter-spacing: 0.05em; }
 .tagline { color: var(--muted); margin-top: 0; }
 
+.screen.center {
+  display: flex; flex-direction: column; align-items: center; gap: 1rem; padding: 2rem 1rem;
+  min-height: 100vh; background: radial-gradient(circle at 50% 20%, var(--stage-a), var(--stage-b));
+}
+.screen.center h1 { color: var(--accent); margin: 0; text-align: center; }
+.screen[hidden] { display: none !important; }
+.avatar-grid { display: grid; grid-template-columns: repeat(4, 130px); gap: 0.8rem; }
+.avatar-option { display: flex; flex-direction: column; align-items: center; gap: 0.4rem; padding: 0.5rem; text-align: center; border-color: #444; }
+.avatar-option svg { width: 100%; border-radius: 8px; }
+.avatar-option[aria-checked='true'] { border: 3px solid var(--accent); transform: translateY(-4px); box-shadow: 0 6px 20px #000; }
+.create-form { display: flex; gap: 0.6rem; flex-wrap: wrap; justify-content: center; }
+.create-form input { font: inherit; font-size: 1.2rem; padding: 0.8rem; background: #0006; color: var(--ink); border: 1px solid var(--accent); border-radius: 8px; min-width: 16rem; }
+.world-intro { max-width: 46rem; text-align: center; }
+.premise { line-height: 1.6; font-size: 1.1rem; }
+.class-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 0.8rem; width: min(60rem, 100%); }
+.class-card { display: flex; flex-direction: column; gap: 0.3rem; padding: 1rem; }
+.class-card strong { color: var(--accent); font-size: 1.15rem; }
+.class-card p { margin: 0; }
+.class-card .stats { font-size: 0.8rem; color: var(--muted); margin-top: auto; padding-top: 0.5rem; }
+#class-screen .free { width: min(60rem, 100%); }
+.hero-card { display: flex; gap: 0.8rem; align-items: center; }
+.mini-avatar svg { width: 64px; border-radius: 8px; border: 2px solid var(--accent); display: block; }
+
 #game-screen { display: grid; grid-template-columns: 1fr 300px; grid-template-rows: auto 1fr; min-height: 100vh; }
 #game-screen[hidden], #title-screen[hidden] { display: none; }
 .topbar {
@@ -87,4 +110,5 @@ ul, ol { padding-left: 1.1rem; margin: 0; }
   #game-screen { grid-template-columns: 1fr; }
   .stage { min-height: 80vh; }
   .portrait-slot { width: 130px; }
+  .avatar-grid { grid-template-columns: repeat(2, 130px); }
 }

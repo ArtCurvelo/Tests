@@ -6,15 +6,23 @@ const MAX_NPCS = 12;
 const HISTORY_SIZE = 6;
 const CHRONICLE_SIZE = 40;
 
-export function createGame(world, id) {
+// Partida nasce na fase "class": o mundo existe, mas o jogador ainda escolhe quem será nele.
+export function createGame(world, id, hero) {
   return {
     id,
-    version: 1,
+    version: 2,
+    phase: 'class',
     createdAt: new Date().toISOString(),
     world,
     player: {
-      ...world.player,
-      hp: world.player.hp_max,
+      name: hero.name,
+      avatar: hero.avatar,
+      look: hero.look,
+      className: null,
+      concept: null,
+      attributes: null,
+      hp: 0,
+      hp_max: 0,
       gold: 10,
       items: [],
     },
@@ -29,6 +37,18 @@ export function createGame(world, id) {
   };
 }
 
+export function chooseClass(state, cls) {
+  if (state.phase !== 'class') throw new Error('a classe já foi escolhida');
+  const p = state.player;
+  p.className = cls.name;
+  p.concept = `${cls.name}: ${cls.description}`;
+  p.attributes = { ...cls.attributes };
+  p.hp_max = cls.hp_max;
+  p.hp = cls.hp_max;
+  state.phase = 'playing';
+  return state;
+}
+
 export function findNpc(state, name) {
   const key = name.toLowerCase();
   return state.npcs.find((n) => n.name.toLowerCase() === key) ?? null;
@@ -37,6 +57,7 @@ export function findNpc(state, name) {
 // Converte a escolha do jogador em uma ação, rolando dados se a opção pedir teste.
 export function resolveAction(state, input, rng) {
   if (state.over) throw new Error('a partida já terminou');
+  if (state.phase !== 'playing') throw new Error('escolha uma classe antes de jogar');
   if (input && Number.isInteger(input.choice)) {
     const option = state.current?.options?.[input.choice];
     if (!option) throw new Error('opção inválida');
@@ -106,12 +127,16 @@ export function publicView(state) {
     genre: state.world.genre,
     tone: state.world.tone,
     premise: state.world.premise,
+    phase: state.phase,
+    classes: state.phase === 'class' ? state.world.classes : undefined,
     location: state.location,
     turn: state.turn,
     over: state.over,
     ending: state.ending,
     player: {
       name: state.player.name,
+      avatar: state.player.avatar,
+      className: state.player.className,
       concept: state.player.concept,
       attributes: state.player.attributes,
       hp: state.player.hp,
